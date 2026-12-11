@@ -1,0 +1,22 @@
+services:
+  mariadb:
+    image: mariadb:11
+    container_name: mded-mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: mded
+      MARIADB_USER: mded
+      MARIADB_PASSWORD: change-me-strong-password
+      MARIADB_ROOT_PASSWORD: change-me-root-password
+    ports:
+      - "3307:3306"
+    volumes:
+      - mded_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mded_db_data:

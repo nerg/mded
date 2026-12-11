@@ -1,0 +1,97 @@
+// Thin fetch wrapper: always sends credentials (httpOnly cookies) and
+// automatically attaches the CSRF header (double-submit cookie pattern) on
+// state-changing requests.
+
+const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
+
+function readCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? "GET").toUpperCase();
+  const headers = new Headers(options.headers);
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const csrf = readCookie("csrf_token");
+    if (csrf) headers.set("x-csrf-token", csrf);
+  }
+  if (options.body) headers.set("content-type", "application/json");
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    method,
+    headers,
+    credentials: "include",
+  });
+
+  if (res.status === 204) return undefined as T;
+
+  const data = await res.json().catch(() => undefined);
+  if (!res.ok) {
+    throw new ApiError(res.status, data?.error ?? "Une erreur est survenue.");
+  }
+  return data as T;
+}
+
+export interface AuthResponse {
+  id: string;
+  email: string;
+  mkSalt: string;
+  wrappedDek: string;
+  wrappedDekIv: string;
+}
+
+export const api = {
+  getSalt: (email: string) =>
+    request<{ mkSalt: string }>(`/api/auth/salt?email=${encodeURIComponent(email)}`),
+
+  register: (body: {
+    email: string;
+    password: string;
+    mkSalt: string;
+    wrappedDek: string;
+    wrappedDekIv: string;
+  }) =>
+    request<{ id: string; email: string }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  login: (body: { email: string; password: string }) =>
+    request<AuthResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  me: () => request<AuthResponse>("/api/auth/me"),
+
+  logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
+
+  listNotes: () =>
+    request<
+      Array<{ id: string; ciphertext: string; iv: string; created_at: string; updated_at: string }>
+    >("/api/notes"),
+
+  createNote: (body: { ciphertext: string; iv: string }) =>
+    request<{ id: string; ciphertext: string; iv: string; created_at: string; updated_at: string }>(
+      "/api/notes",
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+
+  updateNote: (id: string, body: { ciphertext: string; iv: string }) =>
+    request<{ id: string; ciphertext: string; iv: string; created_at: string; updated_at: string }>(
+      `/api/notes/${id}`,
+      { method: "PUT", body: JSON.stringify(body) }
+    ),
+
+  deleteNote: (id: string) => request<void>(`/api/notes/${id}`, { method: "DELETE" }),
+};

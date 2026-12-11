@@ -1,0 +1,119 @@
+import { useEffect, useRef } from "react";
+import { Compartment, EditorState } from "@codemirror/state";
+import { EditorView, keymap, drawSelection } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { markdown } from "@codemirror/lang-markdown";
+import { languages } from "@codemirror/language-data";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
+import { searchKeymap } from "@codemirror/search";
+import { GFM } from "@lezer/markdown";
+import { liveMarkdownExtension } from "./editor/liveMarkdown";
+
+const livePreviewCompartment = new Compartment();
+
+export type EditorMode = "live" | "source";
+
+const highlightStyle = HighlightStyle.define([
+  { tag: tags.heading1, fontSize: "1.6em", fontWeight: "700" },
+  { tag: tags.heading2, fontSize: "1.35em", fontWeight: "700" },
+  { tag: tags.heading3, fontSize: "1.15em", fontWeight: "700" },
+  { tag: [tags.heading4, tags.heading5, tags.heading6], fontWeight: "700" },
+  { tag: tags.strong, fontWeight: "700" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.strikethrough, textDecoration: "line-through", color: "var(--text-muted)" },
+  { tag: tags.link, color: "var(--accent)", textDecoration: "underline" },
+  { tag: tags.url, color: "var(--accent)" },
+  {
+    tag: tags.monospace,
+    fontFamily: "var(--font-mono)",
+    color: "var(--code-string)",
+    background: "var(--code-bg)",
+  },
+  { tag: tags.quote, color: "var(--text-muted)", fontStyle: "italic" },
+  { tag: tags.keyword, color: "var(--code-keyword)" },
+  { tag: tags.string, color: "var(--code-string)" },
+  { tag: tags.comment, color: "var(--code-comment)", fontStyle: "italic" },
+  { tag: tags.number, color: "var(--code-number)" },
+  { tag: tags.atom, color: "var(--code-number)" },
+  { tag: tags.function(tags.variableName), color: "var(--code-function)" },
+  { tag: tags.meta, color: "var(--text-muted)" },
+]);
+
+const theme = EditorView.theme({
+  "&": {
+    color: "var(--text)",
+    backgroundColor: "transparent",
+    height: "100%",
+    fontSize: "15.5px",
+  },
+  ".cm-content": {
+    fontFamily: "var(--font-sans)",
+    padding: "2.5rem clamp(1.5rem, 8vw, 10rem)",
+    caretColor: "var(--accent)",
+  },
+  ".cm-gutters": { display: "none" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-line": { lineHeight: "1.75" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
+    backgroundColor: "var(--selection) !important",
+  },
+  ".cm-cursor": { borderLeftColor: "var(--accent)" },
+  ".cm-scroller": { fontFamily: "var(--font-sans)" },
+});
+
+interface EditorProps {
+  value: string;
+  onChange: (value: string) => void;
+  mode: EditorMode;
+}
+
+export function Editor({ value, onChange, mode }: EditorProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const onChangeRef = useRef(onChange);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const state = EditorState.create({
+      doc: value,
+      extensions: [
+        history(),
+        drawSelection(),
+        EditorView.lineWrapping,
+        markdown({ codeLanguages: languages, extensions: GFM }),
+        syntaxHighlighting(highlightStyle),
+        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+        theme,
+        livePreviewCompartment.of(mode === "live" ? liveMarkdownExtension() : []),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            onChangeRef.current(update.state.doc.toString());
+          }
+        }),
+      ],
+    });
+    const view = new EditorView({ state, parent: containerRef.current });
+    viewRef.current = view;
+    view.focus();
+    return () => {
+      view.destroy();
+      viewRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: livePreviewCompartment.reconfigure(mode === "live" ? liveMarkdownExtension() : []),
+    });
+  }, [mode]);
+
+  return <div className="cm-wrapper" ref={containerRef} />;
+}

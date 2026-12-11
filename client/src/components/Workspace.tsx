@@ -1,0 +1,149 @@
+import { useEffect, useRef, useState } from "react";
+import { Editor } from "./Editor";
+import { Preview } from "./Preview";
+import { useDebouncedCallback } from "../hooks/useDebounce";
+import { useNotesStore, type Note } from "../store/notesStore";
+import { useAuthStore } from "../store/authStore";
+import { useUIStore } from "../store/uiStore";
+
+type ViewMode = "live" | "source" | "preview";
+
+const MODE_ORDER: ViewMode[] = ["live", "source", "preview"];
+
+function downloadMarkdown(title: string, content: string) {
+  const filename = `${title.replace(/[\\/:*?"<>|]+/g, "").trim() || "note"}.md`;
+  const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function wordCount(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+export function Workspace({ note }: { note: Note }) {
+  const dek = useAuthStore((s) => s.dek);
+  const updateContent = useNotesStore((s) => s.updateContent);
+  const deleteNote = useNotesStore((s) => s.deleteNote);
+  const select = useNotesStore((s) => s.select);
+
+  const [content, setContent] = useState(note.content);
+  const [viewMode, setViewMode] = useState<ViewMode>("live");
+  const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
+  const lastSavedContent = useRef(note.content);
+  const zenMode = useUIStore((s) => s.zenMode);
+  const toggleZen = useUIStore((s) => s.toggleZen);
+
+  useEffect(() => {
+    setContent(note.content);
+    lastSavedContent.current = note.content;
+    setSaveState("saved");
+  }, [note.id, note.content]);
+
+  useEffect(() => {
+    function handleKeydown(e: KeyboardEvent) {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        setViewMode((m) => MODE_ORDER[(MODE_ORDER.indexOf(m) + 1) % MODE_ORDER.length]);
+      }
+    }
+    window.addEventListener("keydown", handleKeydown);
+    return () => window.removeEventListener("keydown", handleKeydown);
+  }, []);
+
+  const debouncedSave = useDebouncedCallback(async (value: string) => {
+    if (!dek) return;
+    if (value === lastSavedContent.current) {
+      setSaveState("saved");
+      return;
+    }
+    await updateContent(dek, note.id, value);
+    lastSavedContent.current = value;
+    setSaveState("saved");
+  }, 700);
+
+  function handleChange(value: string) {
+    setContent(value);
+    setSaveState("saving");
+    debouncedSave(value);
+  }
+
+  async function handleDelete() {
+    if (!confirm(`Supprimer définitivement « ${note.title} » ?`)) return;
+    await deleteNote(note.id);
+    select(null);
+  }
+
+  return (
+    <section className="workspace">
+      <header className="workspace-toolbar">
+        <div className="workspace-title" title={note.title}>
+          {note.title}
+        </div>
+        <div className="workspace-actions">
+          <div className="view-switch" role="tablist" aria-label="Mode d'affichage">
+            <button
+              className={viewMode === "live" ? "active" : ""}
+              onClick={() => setViewMode("live")}
+              title="Rendu direct (WYSIWYG) — Ctrl/Cmd+E pour changer de mode"
+            >
+              Direct
+            </button>
+            <button
+              className={viewMode === "source" ? "active" : ""}
+              onClick={() => setViewMode("source")}
+              title="Code source markdown — Ctrl/Cmd+E pour changer de mode"
+            >
+              Source
+            </button>
+            <button
+              className={viewMode === "preview" ? "active" : ""}
+              onClick={() => setViewMode("preview")}
+              title="Aperçu final — Ctrl/Cmd+E pour changer de mode"
+            >
+              Aperçu
+            </button>
+          </div>
+          <span className="save-indicator">{saveState === "saving" ? "Enregistrement…" : "Enregistré"}</span>
+          <button className="icon-btn" onClick={toggleZen} title="Mode minimal (Ctrl/Cmd+Shift+M)">
+            Minimal
+          </button>
+          <button className="icon-btn" onClick={() => downloadMarkdown(note.title, content)} title="Exporter en .md">
+            Exporter
+          </button>
+          <button className="icon-btn danger" onClick={handleDelete} title="Supprimer la note">
+            Supprimer
+          </button>
+        </div>
+      </header>
+      <div className={`workspace-body mode-${viewMode}`}>
+        {viewMode === "preview" ? (
+          <div className="pane pane-preview">
+            <Preview content={content} />
+          </div>
+        ) : (
+          <div className="pane pane-edit">
+            <Editor key={note.id} value={content} onChange={handleChange} mode={viewMode} />
+          </div>
+        )}
+      </div>
+      {zenMode && (
+        <button className="zen-exit-btn" onClick={toggleZen} title="Quitter le mode minimal (Échap)">
+          Quitter le mode minimal
+        </button>
+      )}
+      <footer className="workspace-footer">
+        <span>{wordCount(content)} mots</span>
+        <span>Mis à jour {new Date(note.updatedAt).toLocaleString("fr-FR")}</span>
+      </footer>
+    </section>
+  );
+}
