@@ -2,7 +2,13 @@
 // automatically attaches the CSRF header (double-submit cookie pattern) on
 // state-changing requests.
 
-const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
+// In dev (`vite dev`), the client and server run on different ports, so we
+// default to the local backend. In production builds, default to a relative
+// path ("") so requests go to the same origin that served the page - this
+// matches the server now serving the built client itself (single process/
+// port), and needs no environment variable at all. Set VITE_API_URL at build
+// time only if the API is actually hosted on a different origin.
+const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:4000" : "");
 
 function readCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
