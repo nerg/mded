@@ -4,11 +4,11 @@
   "version": "1.0.0",
   "description": "mded monorepo - orchestrates client + server for hosts that only accept a git repo, a build command and a run command (e.g. Infomaniak shared Node.js hosting).",
   "scripts": {
-    "install:server": "npm install --prefix server",
-    "install:client": "npm install --prefix client",
+    "install:server": "npm install --prefix server --registry=https://registry.npmjs.org/",
+    "install:client": "npm install --prefix client --registry=https://registry.npmjs.org/",
     "build:server": "npm run build --prefix server",
     "build:client": "npm run build --prefix client",
-    "migrate": "npm run migrate --prefix server",
+    "migrate": "npm run migrate:prod --prefix server",
     "build": "npm run install:server && npm run install:client && npm run build:client && npm run build:server && npm run migrate",
     "start": "npm run start --prefix server"
   }
