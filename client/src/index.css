@@ -409,8 +409,11 @@ button {
   margin: 0.2em 0;
 }
 
+/* Block widgets must use padding, not vertical margins: CodeMirror's height
+ * map ignores margins, which shifts coordinate-based cursor motion (Home/End,
+ * ArrowUp/Down) by a line for everything below the widget. */
 .cm-table-widget {
-  margin: 0.6em 0;
+  padding: 0.6em 0;
   cursor: text;
 }
 
@@ -434,7 +437,7 @@ button {
 
 .cm-codeblock-widget {
   position: relative;
-  margin: 0.6em 0;
+  padding: 0.6em 0;
   cursor: text;
 }
 
@@ -460,7 +463,8 @@ button {
 
 .cm-codeblock-lang {
   position: absolute;
-  top: 0.3em;
+  /* 0.8em (= the wrapper's 0.6em padding at this 0.75em font size) + 0.3em */
+  top: 1.1em;
   right: 0.8em;
   font-size: 0.75em;
   color: var(--text-muted);
