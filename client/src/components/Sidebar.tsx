@@ -29,12 +29,19 @@ export function Sidebar() {
   const dek = useAuthStore((s) => s.dek);
   const logout = useAuthStore((s) => s.logout);
   const toggleSidebar = useUIStore((s) => s.toggleSidebar);
+  const closeSidebarOnMobile = useUIStore((s) => s.closeSidebarOnMobile);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   async function handleNewNote() {
     if (!dek) return;
     await createNote(dek);
+    closeSidebarOnMobile();
+  }
+
+  function handleSelect(id: string) {
+    select(id);
+    closeSidebarOnMobile();
   }
 
   async function handleImportFiles(e: React.ChangeEvent<HTMLInputElement>) {
@@ -46,6 +53,7 @@ export function Sidebar() {
       await importNote(dek, title, text);
     }
     e.target.value = "";
+    closeSidebarOnMobile();
   }
 
   return (
@@ -100,7 +108,7 @@ export function Sidebar() {
           <button
             key={n.id}
             className={`note-item ${n.id === selectedId ? "active" : ""}`}
-            onClick={() => select(n.id)}
+            onClick={() => handleSelect(n.id)}
           >
             <span className="note-item-title">{n.title}</span>
             <span className="note-item-meta">{relativeTime(n.updatedAt)}</span>

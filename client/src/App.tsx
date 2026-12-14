@@ -44,6 +44,13 @@ function MainApp() {
   return (
     <div className={`app-shell ${zenMode ? "zen-mode" : ""} ${showSidebar ? "" : "sidebar-collapsed"}`}>
       {showSidebar && <Sidebar />}
+      {showSidebar && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => useUIStore.getState().toggleSidebar()}
+          aria-hidden="true"
+        />
+      )}
       {showReveal && (
         <button
           className="sidebar-reveal"

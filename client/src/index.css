@@ -68,6 +68,11 @@ button {
   grid-template-columns: 1fr;
 }
 
+/* Only shown on mobile, where the sidebar is an overlay drawer. */
+.sidebar-backdrop {
+  display: none;
+}
+
 .splash {
   display: flex;
   align-items: center;
@@ -716,4 +721,91 @@ button {
   color: var(--text-muted);
   line-height: 1.5;
   margin: 0;
+}
+
+/* ---------- Mobile ---------- */
+
+/* Keep the breakpoint in sync with MOBILE_QUERY in store/uiStore.ts. */
+@media (max-width: 768px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+    height: 100dvh;
+  }
+
+  .workspace {
+    height: 100dvh;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(85vw, 320px);
+    z-index: 40;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  /* 16px minimum stops iOS Safari from zooming in on focus. */
+  .sidebar-search input,
+  .auth-form input {
+    font-size: 16px;
+  }
+
+  .note-item {
+    padding: 0.7rem 0.75rem;
+  }
+
+  .workspace-toolbar,
+  .app-shell.sidebar-collapsed:not(.zen-mode) .workspace-toolbar {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  /* Title gets its own row, leaving room for the fixed ☰ button. */
+  .workspace-title {
+    flex: 1 1 100%;
+    padding-left: 2.75rem;
+    line-height: 2rem;
+  }
+
+  .workspace-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .save-indicator {
+    min-width: 0;
+  }
+
+  .sidebar-reveal {
+    top: 0.5rem;
+    left: 0.5rem;
+  }
+
+  .pane .cm-editor {
+    font-size: 16px;
+  }
+
+  .pane .cm-editor .cm-content {
+    padding: 1.25rem 1rem;
+  }
+
+  .preview-pane {
+    padding: 1.25rem 1rem;
+  }
+
+  .workspace-footer {
+    padding: 0.4rem 0.75rem;
+  }
 }
