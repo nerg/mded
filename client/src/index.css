@@ -409,6 +409,29 @@ button {
   margin: 0.2em 0;
 }
 
+.cm-table-widget {
+  margin: 0.6em 0;
+  cursor: text;
+}
+
+.cm-table-widget table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.cm-table-widget th,
+.cm-table-widget td {
+  border: 1px solid var(--border);
+  padding: 0.4em 0.8em;
+  text-align: left;
+}
+
+.cm-table-widget th {
+  font-weight: 700;
+  background: var(--code-bg);
+  border-bottom-width: 2px;
+}
+
 /* ---------- Preview / markdown rendering ---------- */
 
 .preview-pane {

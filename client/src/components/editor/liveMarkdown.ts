@@ -8,7 +8,7 @@
 // from the tag-based HighlightStyle in Editor.tsx - this module only adds
 // the "hide the markup" + widget behavior on top of it.
 
-import type { EditorState, Range } from "@codemirror/state";
+import { type EditorState, type Range, StateField } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -47,6 +47,126 @@ class HrWidget extends WidgetType {
     const hr = document.createElement("span");
     hr.className = "cm-hr-widget";
     return hr;
+  }
+}
+
+/** Renders a GFM table as a real HTML <table> (read-only preview). Clicking a
+ * cell moves the cursor to the matching position in the markdown source,
+ * which switches that table back to raw-text editing (see `isRangeFocused`
+ * in `buildDecorations`) - a simplified version of Obsidian's table editing. */
+class TableWidget extends WidgetType {
+  raw: string;
+  pos: number;
+  constructor(raw: string, pos: number) {
+    super();
+    this.raw = raw;
+    this.pos = pos;
+  }
+  eq(other: TableWidget) {
+    return other.raw === this.raw && other.pos === this.pos;
+  }
+  toDOM(view: EditorView) {
+    const lines = this.raw.replace(/\n+$/, "").split("\n");
+    const lineStarts: number[] = [];
+    let offset = this.pos;
+    for (const line of lines) {
+      lineStarts.push(offset);
+      offset += line.length + 1;
+    }
+
+    const splitRow = (line: string) => {
+      let text = line.trim();
+      if (text.startsWith("|")) text = text.slice(1);
+      if (text.endsWith("|")) text = text.slice(0, -1);
+      return text.split("|").map((cell) => cell.trim());
+    };
+
+    // Finds the document position right at the start of the given cell's
+    // text, so a click lands the cursor as close as possible to that cell.
+    const cellPosition = (lineIndex: number, colIndex: number) => {
+      const line = lines[lineIndex] ?? "";
+      const lineStart = lineStarts[lineIndex];
+      let pipeCount = 0;
+      let i = 0;
+      if (line[0] === "|") {
+        pipeCount++;
+        i = 1;
+      }
+      if (colIndex === 0) {
+        while (line[i] === " ") i++;
+        return lineStart + i;
+      }
+      for (; i < line.length; i++) {
+        if (line[i] === "|") {
+          pipeCount++;
+          if (pipeCount === colIndex) {
+            let j = i + 1;
+            while (line[j] === " ") j++;
+            return lineStart + j;
+          }
+        }
+      }
+      return lineStart + line.length;
+    };
+
+    const goTo = (lineIndex: number, colIndex: number) => {
+      view.dispatch({ selection: { anchor: cellPosition(lineIndex, colIndex) } });
+      view.focus();
+    };
+
+    const headerCells = lines[0] ? splitRow(lines[0]) : [];
+    const delimiterCells = lines[1] ? splitRow(lines[1]) : [];
+    const aligns = delimiterCells.map((d) => {
+      const left = d.startsWith(":");
+      const right = d.endsWith(":");
+      if (left && right) return "center";
+      if (right) return "right";
+      if (left) return "left";
+      return "";
+    });
+
+    const wrap = document.createElement("div");
+    wrap.className = "cm-table-widget";
+    const table = document.createElement("table");
+
+    const thead = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    headerCells.forEach((cell, col) => {
+      const th = document.createElement("th");
+      th.textContent = cell;
+      if (aligns[col]) th.style.textAlign = aligns[col];
+      th.onmousedown = (event) => {
+        event.preventDefault();
+        goTo(0, col);
+      };
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    for (let li = 2; li < lines.length; li++) {
+      if (!lines[li].trim()) continue;
+      const tr = document.createElement("tr");
+      splitRow(lines[li]).forEach((cell, col) => {
+        const td = document.createElement("td");
+        td.textContent = cell;
+        if (aligns[col]) td.style.textAlign = aligns[col];
+        td.onmousedown = (event) => {
+          event.preventDefault();
+          goTo(li, col);
+        };
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+
+    wrap.appendChild(table);
+    return wrap;
+  }
+  ignoreEvent() {
+    return true;
   }
 }
 
@@ -209,6 +329,14 @@ function buildDecorations(view: EditorView): DecorationSet {
             }
             break;
           }
+
+          case "Table": {
+            // Tables are rendered as a block widget by `tableField` below - block
+            // decorations (and decorations that replace line breaks) aren't
+            // allowed from a ViewPlugin, only from a StateField. Just skip
+            // descending into the table's children here.
+            return false;
+          }
         }
       },
     });
@@ -216,6 +344,45 @@ function buildDecorations(view: EditorView): DecorationSet {
 
   return Decoration.set(decorations, true);
 }
+
+/** Builds the block-widget decorations that render GFM tables as real
+ * `<table>` elements. Must live in a StateField (not the ViewPlugin above)
+ * because CodeMirror requires block/line-break-replacing decorations to be
+ * provided that way. */
+function buildTableDecorations(state: EditorState): DecorationSet {
+  const decorations: Range<Decoration>[] = [];
+
+  syntaxTree(state).iterate({
+    enter(ref) {
+      if (ref.name !== "Table") return;
+      const { from: nf, to: nt } = ref;
+      if (!isRangeFocused(state, nf, nt)) {
+        const fromLine = state.doc.lineAt(nf);
+        const toLine = state.doc.lineAt(nt);
+        decorations.push(
+          Decoration.replace({
+            widget: new TableWidget(state.doc.sliceString(fromLine.from, toLine.to), fromLine.from),
+            block: true,
+          }).range(fromLine.from, toLine.to)
+        );
+      }
+      return false;
+    },
+  });
+
+  return Decoration.set(decorations, true);
+}
+
+const tableField = StateField.define<DecorationSet>({
+  create(state) {
+    return buildTableDecorations(state);
+  },
+  update(value, tr) {
+    if (!tr.docChanged && !tr.selection) return value;
+    return buildTableDecorations(tr.state);
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
 
 const livePreviewPlugin = ViewPlugin.fromClass(
   class {
@@ -256,5 +423,5 @@ const linkClickHandler = EditorView.domEventHandlers({
 });
 
 export function liveMarkdownExtension() {
-  return [livePreviewPlugin, linkClickHandler];
+  return [livePreviewPlugin, tableField, linkClickHandler];
 }
