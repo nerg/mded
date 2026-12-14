@@ -8,16 +8,18 @@
 // from the tag-based HighlightStyle in Editor.tsx - this module only adds
 // the "hide the markup" + widget behavior on top of it.
 
-import { type EditorState, type Range, StateField } from "@codemirror/state";
+import { EditorSelection, type EditorState, Prec, type Range, StateField } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
   EditorView,
+  keymap,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 
 function isRangeFocused(state: EditorState, from: number, to: number): boolean {
   return state.selection.ranges.some((r) => r.from <= to && r.to >= from);
@@ -86,20 +88,17 @@ class TableWidget extends WidgetType {
     const cellPosition = (lineIndex: number, colIndex: number) => {
       const line = lines[lineIndex] ?? "";
       const lineStart = lineStarts[lineIndex];
-      let pipeCount = 0;
       let i = 0;
-      if (line[0] === "|") {
-        pipeCount++;
-        i = 1;
-      }
+      if (line[0] === "|") i = 1; // skip the optional leading pipe (not a column separator)
       if (colIndex === 0) {
         while (line[i] === " ") i++;
         return lineStart + i;
       }
+      let sepCount = 0;
       for (; i < line.length; i++) {
         if (line[i] === "|") {
-          pipeCount++;
-          if (pipeCount === colIndex) {
+          sepCount++;
+          if (sepCount === colIndex) {
             let j = i + 1;
             while (line[j] === " ") j++;
             return lineStart + j;
@@ -345,6 +344,30 @@ function buildDecorations(view: EditorView): DecorationSet {
   return Decoration.set(decorations, true);
 }
 
+/** Without a following blank line, GFM table parsing keeps absorbing any
+ * subsequent plain-text lines into the "Table" node as degenerate
+ * single-cell rows (this matches real GFM/CommonMark table parsing, not a
+ * bug in the parser) - those rows have no `TableDelimiter` child, unlike
+ * genuine header/alignment/data rows. Left unhandled, that means unrelated
+ * paragraphs right after a table get swallowed into the collapsed table
+ * widget, and keyboard navigation jumps across them as if they were part of
+ * the table. This walks the Table node's direct children and returns the
+ * end position of the last *genuine* row, ignoring any absorbed suffix. */
+function realTableEnd(table: SyntaxNode): number {
+  let end = table.from;
+  let child: SyntaxNode | null = table.firstChild;
+  while (child) {
+    const isGenuineRow =
+      child.name === "TableHeader" ||
+      child.name === "TableDelimiter" ||
+      (child.name === "TableRow" && !!child.getChild("TableDelimiter"));
+    if (!isGenuineRow) break;
+    end = child.to;
+    child = child.nextSibling;
+  }
+  return end;
+}
+
 /** Builds the block-widget decorations that render GFM tables as real
  * `<table>` elements. Must live in a StateField (not the ViewPlugin above)
  * because CodeMirror requires block/line-break-replacing decorations to be
@@ -355,7 +378,8 @@ function buildTableDecorations(state: EditorState): DecorationSet {
   syntaxTree(state).iterate({
     enter(ref) {
       if (ref.name !== "Table") return;
-      const { from: nf, to: nt } = ref;
+      const nf = ref.from;
+      const nt = realTableEnd(ref.node);
       if (!isRangeFocused(state, nf, nt)) {
         const fromLine = state.doc.lineAt(nf);
         const toLine = state.doc.lineAt(nt);
@@ -383,6 +407,69 @@ const tableField = StateField.define<DecorationSet>({
   },
   provide: (field) => EditorView.decorations.from(field),
 });
+
+/** CodeMirror's default ArrowUp/ArrowDown (`view.moveVertically`) finds the
+ * destination by scanning pixel coordinates in half-line-height steps until
+ * it passes the starting line. A collapsed table widget is a single atomic
+ * block that's usually much *taller* than the markdown lines it replaces, so
+ * every scan step landing inside its bounds can resolve to the same boundary
+ * position without the loop noticing it has crossed the start line - it then
+ * keeps scanning and can land several blocks further away than intended
+ * (e.g. skipping the whole table *and* a couple of plain lines next to it in
+ * a single key press).
+ *
+ * Rather than trying to special-case the table itself, this compares the
+ * default result against the editor's own block layout (`lineBlockAt`),
+ * which already reflects whichever tables are currently collapsed vs. open
+ * for raw-text editing. If the default motion left the current block but
+ * didn't land in the immediately adjacent one, that's a sign it overshot, so
+ * the destination is recomputed directly from the document: the same
+ * character offset within the nearest real line of that adjacent block
+ * (mirroring how a normal single-line step preserves the column). Pixel
+ * coordinates are deliberately avoided here - `coordsAtPos`'s caret rect and
+ * `posAtCoords`'s row hit-testing don't agree on where a row's vertical
+ * bounds are once line-height adds extra leading (as this editor's theme
+ * does), which made that approach unreliable. Ordinary cases (moving within
+ * a single wrapped paragraph, or between two normal lines) are left
+ * untouched. */
+function verticalArrow(dir: 1 | -1) {
+  return (view: EditorView): boolean => {
+    const { state } = view;
+    const range = state.selection.main;
+    if (!range.empty) return false; // let the default handler collapse the selection first
+    const moved = view.moveVertically(range, dir > 0);
+    if (moved.head === range.head) return false;
+
+    const curBlock = view.lineBlockAt(range.head);
+    const adjacentPos = dir > 0 ? Math.min(curBlock.to + 1, state.doc.length) : Math.max(curBlock.from - 1, 0);
+    const adjacentBlock = view.lineBlockAt(adjacentPos);
+    const movedBlock = view.lineBlockAt(moved.head);
+
+    const overshot =
+      adjacentBlock.from !== curBlock.from && // there is a real adjacent block
+      movedBlock.from !== curBlock.from && // the move actually left the current block
+      movedBlock.from !== adjacentBlock.from; // ...but didn't land in that adjacent one
+
+    if (overshot) {
+      const curLine = state.doc.lineAt(range.head);
+      const col = range.head - curLine.from;
+      const targetLine = state.doc.lineAt(dir > 0 ? adjacentBlock.from : adjacentBlock.to);
+      const pos = Math.min(targetLine.from + col, targetLine.to);
+      view.dispatch({ selection: { anchor: pos }, scrollIntoView: true, userEvent: "select" });
+      return true;
+    }
+
+    view.dispatch({ selection: EditorSelection.create([moved], 0), scrollIntoView: true, userEvent: "select" });
+    return true;
+  };
+}
+
+const tableNavigationKeymap = Prec.highest(
+  keymap.of([
+    { key: "ArrowDown", run: verticalArrow(1) },
+    { key: "ArrowUp", run: verticalArrow(-1) },
+  ])
+);
 
 const livePreviewPlugin = ViewPlugin.fromClass(
   class {
@@ -423,5 +510,5 @@ const linkClickHandler = EditorView.domEventHandlers({
 });
 
 export function liveMarkdownExtension() {
-  return [livePreviewPlugin, tableField, linkClickHandler];
+  return [livePreviewPlugin, tableField, tableNavigationKeymap, linkClickHandler];
 }
