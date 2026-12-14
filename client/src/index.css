@@ -432,6 +432,43 @@ button {
   border-bottom-width: 2px;
 }
 
+.cm-codeblock-widget {
+  position: relative;
+  margin: 0.6em 0;
+  cursor: text;
+}
+
+.cm-codeblock-widget pre {
+  background: var(--code-bg);
+  padding: 1em;
+  border-radius: var(--radius);
+  overflow-x: auto;
+  margin: 0;
+}
+
+.cm-codeblock-widget code {
+  background: none;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+
+.cm-code-line {
+  white-space: pre;
+}
+
+.cm-codeblock-lang {
+  position: absolute;
+  top: 0.3em;
+  right: 0.8em;
+  font-size: 0.75em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
 /* ---------- Preview / markdown rendering ---------- */
 
 .preview-pane {
@@ -557,6 +594,19 @@ button {
 .hljs-built_in,
 .hljs-name {
   color: var(--code-function);
+}
+.hljs-type,
+.hljs-tag,
+.hljs-class_ {
+  color: var(--code-keyword);
+}
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params {
+  color: var(--accent);
+}
+.hljs-meta {
+  color: var(--text-muted);
 }
 
 /* ---------- Auth pages ---------- */

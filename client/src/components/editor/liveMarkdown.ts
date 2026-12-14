@@ -20,6 +20,172 @@ import {
 } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
+import hljs, { type HLJSApi, type Language, type Mode } from "highlight.js";
+
+// highlight.js ships Java/PHP/"dos" (batch) grammars out of the box, but has
+// no Angular-template or CLIPS language - register small best-effort custom
+// grammars for those so every language in the live-preview code block widget
+// (below) goes through the same highlighter/CSS (`.hljs-*`, shared with the
+// read-only Preview pane's rehype-highlight output).
+function angularTemplateLanguage(hl: HLJSApi): Language {
+  const INTERPOLATION: Mode = { scope: "template-variable", begin: /\{\{/, end: /\}\}/ };
+  const STRUCTURAL_DIRECTIVE: Mode = { scope: "keyword", match: /\*ng[A-Za-z]+/ };
+  const BINDING_ATTR: Mode = { scope: "attr", match: /[[(][\w.*#-]+[\])]/ };
+  const ATTR: Mode = { scope: "attr", match: /[a-zA-Z_:][a-zA-Z0-9_:.-]*(?=\s*=)/ };
+  const TAG: Mode = {
+    scope: "tag",
+    begin: /<\/?[a-zA-Z][a-zA-Z0-9-]*/,
+    end: />/,
+    contains: [STRUCTURAL_DIRECTIVE, BINDING_ATTR, ATTR, hl.QUOTE_STRING_MODE, hl.APOS_STRING_MODE],
+  };
+  return {
+    name: "Angular",
+    case_insensitive: true,
+    contains: [hl.COMMENT(/<!--/, /-->/), INTERPOLATION, TAG],
+  };
+}
+
+function clipsLanguage(hl: HLJSApi): Language {
+  const GLOBAL_VARIABLE: Mode = { scope: "variable", match: /\?\*[A-Za-z0-9_-]+\*/ };
+  const VARIABLE: Mode = { scope: "variable", match: /\$?\?[A-Za-z0-9_-]*/ };
+  const DEFCONSTRUCT: Mode = {
+    scope: "keyword",
+    match:
+      /(?<=\()(defrule|deffacts|deftemplate|defclass|defmethod|defgeneric|defmessage-handler|defmodule|defglobal|deffunction|defadvice|definstances)\b/,
+  };
+  return {
+    name: "CLIPS",
+    case_insensitive: true,
+    keywords: {
+      keyword:
+        "if then else while loop-for-count bind assert retract modify duplicate printout read format " +
+        "slot field multislot type default exists forall and or not test salience declare return",
+    },
+    contains: [hl.COMMENT(";", "$"), hl.QUOTE_STRING_MODE, DEFCONSTRUCT, GLOBAL_VARIABLE, VARIABLE, hl.C_NUMBER_MODE],
+  };
+}
+
+hljs.registerLanguage("angular", angularTemplateLanguage);
+hljs.registerLanguage("clips", clipsLanguage);
+
+const CODE_LANGUAGE_ALIASES: Record<string, string> = {
+  bat: "dos",
+  batch: "dos",
+  cmd: "dos",
+  ng: "angular",
+};
+
+/** Maps a fenced code block's info string (e.g. the "java" in ```` ```java ````)
+ * to a highlight.js language name, if one is registered. */
+ function resolveHljsLanguage(info: string): string | null {
+  const key = info.trim().toLowerCase();
+  if (!key) return null;
+  const resolved = CODE_LANGUAGE_ALIASES[key] ?? key;
+  return hljs.getLanguage(resolved) ? resolved : null;
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** `hljs.highlight()` returns a single HTML string for the whole block, with
+ * `<span class="hljs-...">` wrappers that can span multiple source lines
+ * (e.g. a multi-line comment). The code widget below renders one DOM element
+ * per line (so clicks can be mapped back to a precise document position), so
+ * this splits that HTML on "\n", closing every currently-open span at the end
+ * of a line and reopening the same stack at the start of the next one -
+ * preserving the styling across the line break. highlight.js's HTML output
+ * only ever contains `<span ...>` / `</span>` tags around escaped text, so no
+ * other tag needs handling. */
+function splitHighlightedHtml(html: string): string[] {
+  const lines: string[] = [];
+  const stack: string[] = [];
+  let current = "";
+  let i = 0;
+  while (i < html.length) {
+    const ch = html[i];
+    if (ch === "\n") {
+      lines.push(current + "</span>".repeat(stack.length));
+      current = stack.join("");
+      i++;
+      continue;
+    }
+    if (ch === "<") {
+      const end = html.indexOf(">", i);
+      if (end === -1) {
+        current += html.slice(i);
+        break;
+      }
+      const tag = html.slice(i, end + 1);
+      if (tag.startsWith("</")) stack.pop();
+      else stack.push(tag);
+      current += tag;
+      i = end + 1;
+      continue;
+    }
+    current += ch;
+    i++;
+  }
+  lines.push(current);
+  return lines;
+}
+
+/** Finds the character offset within `container`'s text that corresponds to
+ * a click at `(x, y)`, using whichever caret-hit-testing API the browser
+ * supports. Falls back to the end of the container's text if neither API is
+ * available or the hit point didn't land inside it. */
+function caretColumnWithin(container: HTMLElement, x: number, y: number): number {
+  const doc = document as Document & {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+    caretRangeFromPoint?: (x: number, y: number) => globalThis.Range | null;
+  };
+  let node: Node | null = null;
+  let offset = 0;
+  if (doc.caretPositionFromPoint) {
+    const pos = doc.caretPositionFromPoint(x, y);
+    if (pos) {
+      node = pos.offsetNode;
+      offset = pos.offset;
+    }
+  } else if (doc.caretRangeFromPoint) {
+    const range = doc.caretRangeFromPoint(x, y);
+    if (range) {
+      node = range.startContainer;
+      offset = range.startOffset;
+    }
+  }
+  if (!node || !container.contains(node)) return container.textContent?.length ?? 0;
+  let total = 0;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  let cur = walker.nextNode();
+  while (cur) {
+    if (cur === node) return total + offset;
+    total += cur.textContent?.length ?? 0;
+    cur = walker.nextNode();
+  }
+  return total;
+}
+
+/** Parses the opening fence line of a (already-split) fenced code block's
+ * lines for its language info string, and finds the index of its closing
+ * fence line (if any - an unterminated fence runs to the end of its lines). */
+function parseFence(lines: string[]): { lang: string; closeIdx: number } | null {
+  const first = lines[0] ?? "";
+  const openMatch = first.match(/^(`{3,}|~{3,})\s*(\S*)/);
+  if (!openMatch) return null;
+  const fenceChar = openMatch[1][0];
+  const fenceLen = openMatch[1].length;
+  const lang = openMatch[2] ?? "";
+  let closeIdx = lines.length;
+  for (let i = lines.length - 1; i >= 1; i--) {
+    const trimmed = lines[i].trim();
+    if (trimmed.length >= fenceLen && [...trimmed].every((c) => c === fenceChar)) {
+      closeIdx = i;
+      break;
+    }
+  }
+  return { lang, closeIdx };
+}
 
 function isRangeFocused(state: EditorState, from: number, to: number): boolean {
   return state.selection.ranges.some((r) => r.from <= to && r.to >= from);
@@ -162,6 +328,90 @@ class TableWidget extends WidgetType {
     table.appendChild(tbody);
 
     wrap.appendChild(table);
+    return wrap;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** Renders a fenced code block (```` ```java ... ``` ````) as a syntax-highlighted
+ * read-only block, hidden behind the same "click to edit" pattern as
+ * `TableWidget`. Each source line gets its own DOM element so a click can be
+ * mapped back to a precise document position via `caretColumnWithin`. */
+class CodeBlockWidget extends WidgetType {
+  raw: string;
+  pos: number;
+  constructor(raw: string, pos: number) {
+    super();
+    this.raw = raw;
+    this.pos = pos;
+  }
+  eq(other: CodeBlockWidget) {
+    return other.raw === this.raw && other.pos === this.pos;
+  }
+  toDOM(view: EditorView) {
+    const lines = this.raw.replace(/\n$/, "").split("\n");
+    const lineStarts: number[] = [];
+    let offset = this.pos;
+    for (const line of lines) {
+      lineStarts.push(offset);
+      offset += line.length + 1;
+    }
+
+    const parsed = parseFence(lines);
+    const bodyStart = 1;
+    const bodyEnd = parsed ? parsed.closeIdx : lines.length;
+    const codeLines = parsed ? lines.slice(bodyStart, bodyEnd) : lines;
+    const hljsLang = parsed ? resolveHljsLanguage(parsed.lang) : null;
+
+    let htmlLines: string[];
+    if (hljsLang) {
+      try {
+        const highlighted = hljs.highlight(codeLines.join("\n"), { language: hljsLang, ignoreIllegals: true }).value;
+        htmlLines = splitHighlightedHtml(highlighted);
+      } catch {
+        htmlLines = codeLines.map(escapeHtml);
+      }
+    } else {
+      htmlLines = codeLines.map(escapeHtml);
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "cm-codeblock-widget";
+
+    if (parsed?.lang) {
+      const badge = document.createElement("div");
+      badge.className = "cm-codeblock-lang";
+      badge.textContent = parsed.lang;
+      wrap.appendChild(badge);
+    }
+
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    if (hljsLang) code.className = `hljs language-${hljsLang}`;
+
+    codeLines.forEach((_, i) => {
+      const lineEl = document.createElement("div");
+      lineEl.className = "cm-code-line";
+      lineEl.dataset.pos = String(lineStarts[(parsed ? bodyStart : 0) + i]);
+      lineEl.innerHTML = htmlLines[i] || "\u200b";
+      code.appendChild(lineEl);
+    });
+
+    pre.appendChild(code);
+    wrap.appendChild(pre);
+
+    wrap.onmousedown = (event) => {
+      event.preventDefault();
+      const lineEl = (event.target as HTMLElement).closest<HTMLElement>(".cm-code-line");
+      const targetPos = lineEl
+        ? Number(lineEl.dataset.pos) + caretColumnWithin(lineEl, event.clientX, event.clientY)
+        : this.pos;
+      view.dispatch({ selection: { anchor: targetPos } });
+      view.focus();
+    };
+
     return wrap;
   }
   ignoreEvent() {
@@ -336,6 +586,12 @@ function buildDecorations(view: EditorView): DecorationSet {
             // descending into the table's children here.
             return false;
           }
+
+          case "FencedCode": {
+            // Same story as Table above - fenced code blocks are rendered as a
+            // block widget by `codeField` below.
+            return false;
+          }
         }
       },
     });
@@ -404,6 +660,45 @@ const tableField = StateField.define<DecorationSet>({
   update(value, tr) {
     if (!tr.docChanged && !tr.selection) return value;
     return buildTableDecorations(tr.state);
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** Builds the block-widget decorations that render fenced code blocks as
+ * syntax-highlighted `<pre><code>` elements. Must live in a StateField (not
+ * the ViewPlugin above) for the same reason as `buildTableDecorations`. */
+function buildCodeBlockDecorations(state: EditorState): DecorationSet {
+  const decorations: Range<Decoration>[] = [];
+
+  syntaxTree(state).iterate({
+    enter(ref) {
+      if (ref.name !== "FencedCode") return;
+      const nf = ref.from;
+      const nt = ref.to;
+      if (!isRangeFocused(state, nf, nt)) {
+        const fromLine = state.doc.lineAt(nf);
+        const toLine = state.doc.lineAt(nt);
+        decorations.push(
+          Decoration.replace({
+            widget: new CodeBlockWidget(state.doc.sliceString(fromLine.from, toLine.to), fromLine.from),
+            block: true,
+          }).range(fromLine.from, toLine.to)
+        );
+      }
+      return false;
+    },
+  });
+
+  return Decoration.set(decorations, true);
+}
+
+const codeField = StateField.define<DecorationSet>({
+  create(state) {
+    return buildCodeBlockDecorations(state);
+  },
+  update(value, tr) {
+    if (!tr.docChanged && !tr.selection) return value;
+    return buildCodeBlockDecorations(tr.state);
   },
   provide: (field) => EditorView.decorations.from(field),
 });
@@ -510,5 +805,5 @@ const linkClickHandler = EditorView.domEventHandlers({
 });
 
 export function liveMarkdownExtension() {
-  return [livePreviewPlugin, tableField, tableNavigationKeymap, linkClickHandler];
+  return [livePreviewPlugin, tableField, codeField, tableNavigationKeymap, linkClickHandler];
 }
