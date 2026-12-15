@@ -309,6 +309,11 @@ button {
   min-width: 90px;
 }
 
+.save-indicator.save-indicator-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .icon-btn {
   background: var(--bg-elevated);
   border: 1px solid var(--border);

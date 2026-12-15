@@ -36,8 +36,9 @@ export function Workspace({ note }: { note: Note }) {
 
   const [content, setContent] = useState(note.content);
   const [viewMode, setViewMode] = useState<ViewMode>("live");
-  const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
+  const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const lastSavedContent = useRef(note.content);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zenMode = useUIStore((s) => s.zenMode);
   const toggleZen = useUIStore((s) => s.toggleZen);
   // Smartphone screens only need direct (live) + minimal mode: no room/need
@@ -62,16 +63,41 @@ export function Workspace({ note }: { note: Note }) {
     return () => window.removeEventListener("keydown", handleKeydown);
   }, [isMobile]);
 
-  const debouncedSave = useDebouncedCallback(async (value: string) => {
+  // Stop any pending retry when switching notes/unmounting, so it can't fire
+  // against a note that's no longer open.
+  useEffect(() => {
+    return () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
+  }, [note.id]);
+
+  async function attemptSave(value: string) {
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
     if (!dek) return;
     if (value === lastSavedContent.current) {
       setSaveState("saved");
       return;
     }
-    await updateContent(dek, note.id, value);
-    lastSavedContent.current = value;
-    setSaveState("saved");
-  }, 700);
+    try {
+      await updateContent(dek, note.id, value);
+      lastSavedContent.current = value;
+      setSaveState("saved");
+    } catch (err) {
+      // Network blip, expired/revoked session, server down, etc. Surface it
+      // instead of failing silently (the edit otherwise only lives in memory
+      // and would be lost on the next note switch/reload) and keep retrying
+      // until it goes through or the user edits again (which reschedules
+      // this same retry with the newer content).
+      console.error("Échec de l'enregistrement de la note:", err);
+      setSaveState("error");
+      retryTimer.current = setTimeout(() => attemptSave(value), 5000);
+    }
+  }
+
+  const debouncedSave = useDebouncedCallback(attemptSave, 700);
 
   function handleChange(value: string) {
     setContent(value);
@@ -117,7 +143,12 @@ export function Workspace({ note }: { note: Note }) {
               </button>
             </div>
           )}
-          <span className="save-indicator">{saveState === "saving" ? "Enregistrement…" : "Enregistré"}</span>
+          <span
+            className={`save-indicator${saveState === "error" ? " save-indicator-error" : ""}`}
+            title={saveState === "error" ? "Nouvelle tentative automatique en cours…" : undefined}
+          >
+            {saveState === "saving" ? "Enregistrement…" : saveState === "error" ? "⚠ Échec de l'enregistrement" : "Enregistré"}
+          </span>
           <button className="icon-btn" onClick={toggleZen} title="Mode minimal (Ctrl/Cmd+Shift+M)">
             Minimal
           </button>
