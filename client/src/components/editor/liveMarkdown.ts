@@ -561,10 +561,20 @@ function buildDecorations(view: EditorView): DecorationSet {
             if (/^[-*+]$/.test(text)) {
               decorations.push(Decoration.replace({ widget: new BulletWidget() }).range(nf, nt));
               const line = state.doc.lineAt(nf);
+              // The leading indentation is real whitespace in the document (so
+              // Tab/Shift-Tab keep working on the raw text), but its on-screen
+              // width can't be predicted from the character count: the editor
+              // uses a proportional font, not a monospace one, so N spaces
+              // don't measure as N "ch" units. Hide it and re-derive a nesting
+              // *level* instead (indentUnit is 4 spaces - see Editor.tsx),
+              // then indent purely via CSS using fixed em-per-level steps,
+              // which render identically regardless of the raw text's width.
               const indentChars = nf - line.from;
+              if (indentChars > 0) decorations.push(hideableRange(line.from, nf));
+              const level = indentChars / 4;
               decorations.push(
                 Decoration.line({
-                  attributes: { class: "cm-list-line", style: `--list-indent: ${indentChars}ch;` },
+                  attributes: { class: "cm-list-line", style: `--list-level: ${level};` },
                 }).range(line.from)
               );
             }

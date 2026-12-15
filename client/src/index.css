@@ -380,12 +380,22 @@ button {
 .cm-list-bullet {
   color: var(--accent);
   font-weight: 700;
-  margin-right: 0.3em;
+  font-size: 1.3em;
+  line-height: 1;
+  vertical-align: -0.08em;
+  margin-right: 0.4em;
 }
 
+/* Hanging indent: `--list-level` (nesting depth, set inline per line by
+ * liveMarkdown.ts) multiplies a fixed em-per-level step, so it renders the
+ * same regardless of the font or how many raw space characters the source
+ * actually uses for that indent. `text-indent` pulls only the first visual
+ * line back by one "marker column" so the bullet sits at the level's left
+ * edge, while wrapped continuation lines stay at the full padding - i.e. the
+ * same hanging-indent trick as `.markdown-body ul/li` in the preview pane. */
 .cm-list-line.cm-list-line {
-  padding-left: calc(var(--list-indent, 0ch) + 1.3em);
-  text-indent: calc(-1 * (var(--list-indent, 0ch) + 1.3em));
+  padding-left: calc(var(--list-level, 0) * 1.5em + 1.5em);
+  text-indent: -1.5em;
 }
 
 .cm-task-checkbox {
