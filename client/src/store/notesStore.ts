@@ -22,7 +22,6 @@ interface NotesState {
   updateContent: (dek: CryptoKey, id: string, content: string) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
   importNote: (dek: CryptoKey, title: string, content: string) => Promise<void>;
-  filteredNotes: () => Note[];
   reset: () => void;
 }
 
@@ -111,15 +110,6 @@ export const useNotesStore = create<NotesState>((set, get) => ({
       createdAt: created.created_at,
     };
     set({ notes: [note, ...get().notes], selectedId: note.id });
-  },
-
-  filteredNotes() {
-    const { notes, search } = get();
-    if (!search.trim()) return notes;
-    const q = search.trim().toLowerCase();
-    return notes.filter(
-      (n) => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)
-    );
   },
 
   reset() {

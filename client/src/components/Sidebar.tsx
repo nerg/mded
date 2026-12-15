@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useNotesStore } from "../store/notesStore";
 import { useAuthStore } from "../store/authStore";
 import { useUIStore } from "../store/uiStore";
@@ -17,9 +17,21 @@ function relativeTime(iso: string): string {
 }
 
 export function Sidebar() {
-  const notes = useNotesStore((s) => s.filteredNotes());
+  const allNotes = useNotesStore((s) => s.notes);
   const search = useNotesStore((s) => s.search);
   const setSearch = useNotesStore((s) => s.setSearch);
+  // Zustand/useSyncExternalStore requires a selector to return a stable
+  // reference across repeated calls with the same state - a store method
+  // that builds a new filtered array every call breaks that and crashes the
+  // whole app ("getSnapshot should be cached") as soon as the search box is
+  // non-empty. Derive the filtered list locally instead, memoized.
+  const notes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return allNotes;
+    return allNotes.filter(
+      (n) => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)
+    );
+  }, [allNotes, search]);
   const selectedId = useNotesStore((s) => s.selectedId);
   const select = useNotesStore((s) => s.select);
   const createNote = useNotesStore((s) => s.createNote);
