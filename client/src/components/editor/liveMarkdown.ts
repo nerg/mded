@@ -560,6 +560,13 @@ function buildDecorations(view: EditorView): DecorationSet {
             const text = state.doc.sliceString(nf, nt);
             if (/^[-*+]$/.test(text)) {
               decorations.push(Decoration.replace({ widget: new BulletWidget() }).range(nf, nt));
+              const line = state.doc.lineAt(nf);
+              const indentChars = nf - line.from;
+              decorations.push(
+                Decoration.line({
+                  attributes: { class: "cm-list-line", style: `--list-indent: ${indentChars}ch;` },
+                }).range(line.from)
+              );
             }
             break;
           }

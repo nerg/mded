@@ -383,6 +383,11 @@ button {
   margin-right: 0.3em;
 }
 
+.cm-list-line {
+  padding-left: calc(var(--list-indent, 0ch) + 1.3em);
+  text-indent: calc(-1 * (var(--list-indent, 0ch) + 1.3em));
+}
+
 .cm-task-checkbox {
   display: inline-flex;
   margin-right: 0.4em;
@@ -487,7 +492,7 @@ button {
 .markdown-body {
   max-width: 100%;
   line-height: 1.75;
-  font-size: 15.5px;
+  font-size: var(--content-font-size);
 }
 
 .markdown-body h1,
