@@ -383,7 +383,7 @@ button {
   margin-right: 0.3em;
 }
 
-.cm-list-line {
+.cm-list-line.cm-list-line {
   padding-left: calc(var(--list-indent, 0ch) + 1.3em);
   text-indent: calc(-1 * (var(--list-indent, 0ch) + 1.3em));
 }
