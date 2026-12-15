@@ -195,6 +195,30 @@ function hideableRange(from: number, to: number): Range<Decoration> {
   return Decoration.replace({}).range(from, to);
 }
 
+/** True if `pos` falls inside an inline code span or a fenced code block, so
+ * literal text there (e.g. `->` in a shell one-liner) is left untouched by
+ * typographic replacements instead of being turned into a widget. */
+function isInsideCode(state: EditorState, pos: number): boolean {
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+  while (node) {
+    if (node.name === "InlineCode" || node.name === "FencedCode") return true;
+    node = node.parent;
+  }
+  return false;
+}
+
+class ArrowWidget extends WidgetType {
+  eq() {
+    return true;
+  }
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = "cm-arrow-ligature";
+    span.textContent = "→";
+    return span;
+  }
+}
+
 class BulletWidget extends WidgetType {
   eq() {
     return true;
@@ -612,6 +636,21 @@ function buildDecorations(view: EditorView): DecorationSet {
         }
       },
     });
+
+    // Typographic replacement: "->" isn't markdown syntax, so it has no
+    // syntax-tree node of its own and needs its own pass over the raw text
+    // of this visible range, skipping anything inside code (handled above
+    // via syntax-tree nodes) and whichever occurrence the cursor is in.
+    const text = state.doc.sliceString(from, to);
+    const arrowRe = /->/g;
+    let match: RegExpExecArray | null;
+    while ((match = arrowRe.exec(text))) {
+      const arrowFrom = from + match.index;
+      const arrowTo = arrowFrom + 2;
+      if (isRangeFocused(state, arrowFrom, arrowTo)) continue;
+      if (isInsideCode(state, arrowFrom)) continue;
+      decorations.push(Decoration.replace({ widget: new ArrowWidget() }).range(arrowFrom, arrowTo));
+    }
   }
 
   return Decoration.set(decorations, true);

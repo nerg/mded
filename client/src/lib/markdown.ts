@@ -6,6 +6,30 @@ import rehypeHighlight from "rehype-highlight";
 import rehypeSanitize, { defaultSchema, type Options } from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
 
+/** Minimal shape shared by every mdast node, just enough to walk the tree
+ * without pulling in the `mdast`/`unist-util-visit` type packages as new
+ * dependencies for a one-off transform. */
+interface MdastNode {
+  type: string;
+  value?: string;
+  children?: MdastNode[];
+}
+
+/** Typographic replacement: "->" becomes the right-arrow ligature (→). Only
+ * visits `text` nodes, so inline code / fenced code blocks (separate mdast
+ * node types) are left untouched. */
+function remarkArrowLigature() {
+  return (tree: MdastNode) => {
+    const visit = (node: MdastNode) => {
+      if (node.type === "text" && typeof node.value === "string") {
+        node.value = node.value.replace(/->/g, "→");
+      }
+      node.children?.forEach(visit);
+    };
+    visit(tree);
+  };
+}
+
 // Sanitization runs AFTER syntax highlighting so we must explicitly allow the
 // className attributes that highlight.js / GFM task lists add. Nothing else
 // (scripts, event handlers, inline styles, raw HTML from user input) is permitted.
@@ -24,6 +48,7 @@ const schema: Options = {
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
+  .use(remarkArrowLigature)
   .use(remarkRehype)
   .use(rehypeHighlight, { detect: true, ignoreMissing: true })
   .use(rehypeSanitize, schema)

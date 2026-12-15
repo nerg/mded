@@ -4,7 +4,7 @@ import { Preview } from "./Preview";
 import { useDebouncedCallback } from "../hooks/useDebounce";
 import { useNotesStore, type Note } from "../store/notesStore";
 import { useAuthStore } from "../store/authStore";
-import { useUIStore } from "../store/uiStore";
+import { useUIStore, isMobileLayout } from "../store/uiStore";
 
 type ViewMode = "live" | "source" | "preview";
 
@@ -40,6 +40,9 @@ export function Workspace({ note }: { note: Note }) {
   const lastSavedContent = useRef(note.content);
   const zenMode = useUIStore((s) => s.zenMode);
   const toggleZen = useUIStore((s) => s.toggleZen);
+  // Smartphone screens only need direct (live) + minimal mode: no room/need
+  // for the source & preview switch.
+  const [isMobile] = useState(isMobileLayout);
 
   useEffect(() => {
     setContent(note.content);
@@ -50,14 +53,14 @@ export function Workspace({ note }: { note: Note }) {
   useEffect(() => {
     function handleKeydown(e: KeyboardEvent) {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && !e.shiftKey && e.key.toLowerCase() === "e") {
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "e" && !isMobile) {
         e.preventDefault();
         setViewMode((m) => MODE_ORDER[(MODE_ORDER.indexOf(m) + 1) % MODE_ORDER.length]);
       }
     }
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, []);
+  }, [isMobile]);
 
   const debouncedSave = useDebouncedCallback(async (value: string) => {
     if (!dek) return;
@@ -89,29 +92,31 @@ export function Workspace({ note }: { note: Note }) {
           {note.title}
         </div>
         <div className="workspace-actions">
-          <div className="view-switch" role="tablist" aria-label="Mode d'affichage">
-            <button
-              className={viewMode === "live" ? "active" : ""}
-              onClick={() => setViewMode("live")}
-              title="Rendu direct (WYSIWYG) — Ctrl/Cmd+E pour changer de mode"
-            >
-              Direct
-            </button>
-            <button
-              className={viewMode === "source" ? "active" : ""}
-              onClick={() => setViewMode("source")}
-              title="Code source markdown — Ctrl/Cmd+E pour changer de mode"
-            >
-              Source
-            </button>
-            <button
-              className={viewMode === "preview" ? "active" : ""}
-              onClick={() => setViewMode("preview")}
-              title="Aperçu final — Ctrl/Cmd+E pour changer de mode"
-            >
-              Aperçu
-            </button>
-          </div>
+          {!isMobile && (
+            <div className="view-switch" role="tablist" aria-label="Mode d'affichage">
+              <button
+                className={viewMode === "live" ? "active" : ""}
+                onClick={() => setViewMode("live")}
+                title="Rendu direct (WYSIWYG) — Ctrl/Cmd+E pour changer de mode"
+              >
+                Direct
+              </button>
+              <button
+                className={viewMode === "source" ? "active" : ""}
+                onClick={() => setViewMode("source")}
+                title="Code source markdown — Ctrl/Cmd+E pour changer de mode"
+              >
+                Source
+              </button>
+              <button
+                className={viewMode === "preview" ? "active" : ""}
+                onClick={() => setViewMode("preview")}
+                title="Aperçu final — Ctrl/Cmd+E pour changer de mode"
+              >
+                Aperçu
+              </button>
+            </div>
+          )}
           <span className="save-indicator">{saveState === "saving" ? "Enregistrement…" : "Enregistré"}</span>
           <button className="icon-btn" onClick={toggleZen} title="Mode minimal (Ctrl/Cmd+Shift+M)">
             Minimal
