@@ -4,7 +4,7 @@ import { EditorView, keymap, drawSelection } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, syntaxHighlighting, indentUnit } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { searchKeymap } from "@codemirror/search";
 import { GFM } from "@lezer/markdown";
@@ -45,7 +45,7 @@ const theme = EditorView.theme({
     color: "var(--text)",
     backgroundColor: "transparent",
     height: "100%",
-    fontSize: "15.5px",
+    fontSize: "var(--content-font-size)",
   },
   ".cm-content": {
     fontFamily: "var(--font-sans)",
@@ -88,6 +88,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
         window.matchMedia("(pointer: coarse)").matches
           ? EditorView.contentAttributes.of({ autocorrect: "on", spellcheck: "true" })
           : [],
+        indentUnit.of("    "),
         markdown({ codeLanguages: languages, extensions: GFM }),
         syntaxHighlighting(highlightStyle),
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),

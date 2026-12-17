@@ -4,7 +4,7 @@ import { Preview } from "./Preview";
 import { useDebouncedCallback } from "../hooks/useDebounce";
 import { useNotesStore, type Note } from "../store/notesStore";
 import { useAuthStore } from "../store/authStore";
-import { useUIStore } from "../store/uiStore";
+import { useUIStore, isMobileLayout } from "../store/uiStore";
 
 type ViewMode = "live" | "source" | "preview";
 
@@ -36,10 +36,14 @@ export function Workspace({ note }: { note: Note }) {
 
   const [content, setContent] = useState(note.content);
   const [viewMode, setViewMode] = useState<ViewMode>("live");
-  const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
+  const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const lastSavedContent = useRef(note.content);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zenMode = useUIStore((s) => s.zenMode);
   const toggleZen = useUIStore((s) => s.toggleZen);
+  // Smartphone screens only need direct (live) + minimal mode: no room/need
+  // for the source & preview switch.
+  const [isMobile] = useState(isMobileLayout);
 
   useEffect(() => {
     setContent(note.content);
@@ -50,25 +54,50 @@ export function Workspace({ note }: { note: Note }) {
   useEffect(() => {
     function handleKeydown(e: KeyboardEvent) {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && !e.shiftKey && e.key.toLowerCase() === "e") {
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "e" && !isMobile) {
         e.preventDefault();
         setViewMode((m) => MODE_ORDER[(MODE_ORDER.indexOf(m) + 1) % MODE_ORDER.length]);
       }
     }
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, []);
+  }, [isMobile]);
 
-  const debouncedSave = useDebouncedCallback(async (value: string) => {
+  // Stop any pending retry when switching notes/unmounting, so it can't fire
+  // against a note that's no longer open.
+  useEffect(() => {
+    return () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
+  }, [note.id]);
+
+  async function attemptSave(value: string) {
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
     if (!dek) return;
     if (value === lastSavedContent.current) {
       setSaveState("saved");
       return;
     }
-    await updateContent(dek, note.id, value);
-    lastSavedContent.current = value;
-    setSaveState("saved");
-  }, 700);
+    try {
+      await updateContent(dek, note.id, value);
+      lastSavedContent.current = value;
+      setSaveState("saved");
+    } catch (err) {
+      // Network blip, expired/revoked session, server down, etc. Surface it
+      // instead of failing silently (the edit otherwise only lives in memory
+      // and would be lost on the next note switch/reload) and keep retrying
+      // until it goes through or the user edits again (which reschedules
+      // this same retry with the newer content).
+      console.error("Échec de l'enregistrement de la note:", err);
+      setSaveState("error");
+      retryTimer.current = setTimeout(() => attemptSave(value), 5000);
+    }
+  }
+
+  const debouncedSave = useDebouncedCallback(attemptSave, 700);
 
   function handleChange(value: string) {
     setContent(value);
@@ -89,30 +118,37 @@ export function Workspace({ note }: { note: Note }) {
           {note.title}
         </div>
         <div className="workspace-actions">
-          <div className="view-switch" role="tablist" aria-label="Mode d'affichage">
-            <button
-              className={viewMode === "live" ? "active" : ""}
-              onClick={() => setViewMode("live")}
-              title="Rendu direct (WYSIWYG) — Ctrl/Cmd+E pour changer de mode"
-            >
-              Direct
-            </button>
-            <button
-              className={viewMode === "source" ? "active" : ""}
-              onClick={() => setViewMode("source")}
-              title="Code source markdown — Ctrl/Cmd+E pour changer de mode"
-            >
-              Source
-            </button>
-            <button
-              className={viewMode === "preview" ? "active" : ""}
-              onClick={() => setViewMode("preview")}
-              title="Aperçu final — Ctrl/Cmd+E pour changer de mode"
-            >
-              Aperçu
-            </button>
-          </div>
-          <span className="save-indicator">{saveState === "saving" ? "Enregistrement…" : "Enregistré"}</span>
+          {!isMobile && (
+            <div className="view-switch" role="tablist" aria-label="Mode d'affichage">
+              <button
+                className={viewMode === "live" ? "active" : ""}
+                onClick={() => setViewMode("live")}
+                title="Rendu direct (WYSIWYG) — Ctrl/Cmd+E pour changer de mode"
+              >
+                Direct
+              </button>
+              <button
+                className={viewMode === "source" ? "active" : ""}
+                onClick={() => setViewMode("source")}
+                title="Code source markdown — Ctrl/Cmd+E pour changer de mode"
+              >
+                Source
+              </button>
+              <button
+                className={viewMode === "preview" ? "active" : ""}
+                onClick={() => setViewMode("preview")}
+                title="Aperçu final — Ctrl/Cmd+E pour changer de mode"
+              >
+                Aperçu
+              </button>
+            </div>
+          )}
+          <span
+            className={`save-indicator${saveState === "error" ? " save-indicator-error" : ""}`}
+            title={saveState === "error" ? "Nouvelle tentative automatique en cours…" : undefined}
+          >
+            {saveState === "saving" ? "Enregistrement…" : saveState === "error" ? "⚠ Échec de l'enregistrement" : "Enregistré"}
+          </span>
           <button className="icon-btn" onClick={toggleZen} title="Mode minimal (Ctrl/Cmd+Shift+M)">
             Minimal
           </button>

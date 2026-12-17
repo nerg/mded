@@ -36,6 +36,11 @@ button {
   grid-template-columns: 280px 1fr;
   height: 100vh;
   position: relative;
+  /* Keeps content clear of the iOS status bar / notch / home indicator when
+   * installed as a standalone PWA (index.html uses viewport-fit=cover). A
+   * no-op (0px) everywhere else. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
 }
 
 .app-shell.sidebar-collapsed {
@@ -44,8 +49,8 @@ button {
 
 .sidebar-reveal {
   position: fixed;
-  top: 0.75rem;
-  left: 0.75rem;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: calc(0.75rem + env(safe-area-inset-left));
   z-index: 20;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -304,6 +309,11 @@ button {
   min-width: 90px;
 }
 
+.save-indicator.save-indicator-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .icon-btn {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -356,8 +366,8 @@ button {
 
 .zen-exit-btn {
   position: fixed;
-  top: 0.75rem;
-  right: 0.75rem;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  right: calc(0.75rem + env(safe-area-inset-right));
   z-index: 20;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -377,10 +387,29 @@ button {
 
 /* ---------- Live preview (WYSIWYG) editor widgets ---------- */
 
+.cm-arrow-ligature {
+  font-weight: 700;
+}
+
 .cm-list-bullet {
   color: var(--accent);
   font-weight: 700;
-  margin-right: 0.3em;
+  font-size: 1.3em;
+  line-height: 1;
+  vertical-align: -0.08em;
+  margin-right: 0.4em;
+}
+
+/* Hanging indent: `--list-level` (nesting depth, set inline per line by
+ * liveMarkdown.ts) multiplies a fixed em-per-level step, so it renders the
+ * same regardless of the font or how many raw space characters the source
+ * actually uses for that indent. `text-indent` pulls only the first visual
+ * line back by one "marker column" so the bullet sits at the level's left
+ * edge, while wrapped continuation lines stay at the full padding - i.e. the
+ * same hanging-indent trick as `.markdown-body ul/li` in the preview pane. */
+.cm-list-line.cm-list-line {
+  padding-left: calc(var(--list-level, 0) * 1.5em + 1.5em);
+  text-indent: -1.5em;
 }
 
 .cm-task-checkbox {
@@ -487,7 +516,7 @@ button {
 .markdown-body {
   max-width: 100%;
   line-height: 1.75;
-  font-size: 15.5px;
+  font-size: var(--content-font-size);
 }
 
 .markdown-body h1,
@@ -744,6 +773,8 @@ button {
     width: min(85vw, 320px);
     z-index: 40;
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .sidebar-backdrop {
@@ -789,8 +820,14 @@ button {
   }
 
   .sidebar-reveal {
-    top: 0.5rem;
-    left: 0.5rem;
+    top: calc(0.5rem + env(safe-area-inset-top));
+    left: calc(0.5rem + env(safe-area-inset-left));
+  }
+
+  /* Smartphone: keep only direct (live) + minimal mode, the source/preview
+   * switch is unneeded screen-space overhead on a small screen. */
+  .view-switch {
+    display: none;
   }
 
   .pane .cm-editor {

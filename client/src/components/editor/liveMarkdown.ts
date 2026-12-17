@@ -195,6 +195,30 @@ function hideableRange(from: number, to: number): Range<Decoration> {
   return Decoration.replace({}).range(from, to);
 }
 
+/** True if `pos` falls inside an inline code span or a fenced code block, so
+ * literal text there (e.g. `->` in a shell one-liner) is left untouched by
+ * typographic replacements instead of being turned into a widget. */
+function isInsideCode(state: EditorState, pos: number): boolean {
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+  while (node) {
+    if (node.name === "InlineCode" || node.name === "FencedCode") return true;
+    node = node.parent;
+  }
+  return false;
+}
+
+class ArrowWidget extends WidgetType {
+  eq() {
+    return true;
+  }
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = "cm-arrow-ligature";
+    span.textContent = "→";
+    return span;
+  }
+}
+
 class BulletWidget extends WidgetType {
   eq() {
     return true;
@@ -560,6 +584,23 @@ function buildDecorations(view: EditorView): DecorationSet {
             const text = state.doc.sliceString(nf, nt);
             if (/^[-*+]$/.test(text)) {
               decorations.push(Decoration.replace({ widget: new BulletWidget() }).range(nf, nt));
+              const line = state.doc.lineAt(nf);
+              // The leading indentation is real whitespace in the document (so
+              // Tab/Shift-Tab keep working on the raw text), but its on-screen
+              // width can't be predicted from the character count: the editor
+              // uses a proportional font, not a monospace one, so N spaces
+              // don't measure as N "ch" units. Hide it and re-derive a nesting
+              // *level* instead (indentUnit is 4 spaces - see Editor.tsx),
+              // then indent purely via CSS using fixed em-per-level steps,
+              // which render identically regardless of the raw text's width.
+              const indentChars = nf - line.from;
+              if (indentChars > 0) decorations.push(hideableRange(line.from, nf));
+              const level = indentChars / 4;
+              decorations.push(
+                Decoration.line({
+                  attributes: { class: "cm-list-line", style: `--list-level: ${level};` },
+                }).range(line.from)
+              );
             }
             break;
           }
@@ -595,6 +636,21 @@ function buildDecorations(view: EditorView): DecorationSet {
         }
       },
     });
+
+    // Typographic replacement: "->" isn't markdown syntax, so it has no
+    // syntax-tree node of its own and needs its own pass over the raw text
+    // of this visible range, skipping anything inside code (handled above
+    // via syntax-tree nodes) and whichever occurrence the cursor is in.
+    const text = state.doc.sliceString(from, to);
+    const arrowRe = /->/g;
+    let match: RegExpExecArray | null;
+    while ((match = arrowRe.exec(text))) {
+      const arrowFrom = from + match.index;
+      const arrowTo = arrowFrom + 2;
+      if (isRangeFocused(state, arrowFrom, arrowTo)) continue;
+      if (isInsideCode(state, arrowFrom)) continue;
+      decorations.push(Decoration.replace({ widget: new ArrowWidget() }).range(arrowFrom, arrowTo));
+    }
   }
 
   return Decoration.set(decorations, true);

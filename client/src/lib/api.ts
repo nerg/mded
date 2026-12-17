@@ -23,7 +23,31 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// The access-token cookie is short-lived (15 min, see server/src/config.ts)
+// so it can expire mid-session (e.g. while typing a long note). Without
+// this, a save made after expiry would fail with a silent 401 and the edit
+// would only live in memory - lost on the next note switch/reload. On a 401
+// we transparently redeem the httpOnly refresh-token cookie for a new
+// session and retry the request once. Shared across calls so concurrent
+// 401s (e.g. several in-flight requests) only trigger one refresh.
+let refreshInFlight: Promise<boolean> | null = null;
+
+function refreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${API_BASE}/api/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, isRetry = false): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   const headers = new Headers(options.headers);
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
@@ -42,6 +66,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     });
   } catch {
     throw new ApiError(0, "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.");
+  }
+
+  if (res.status === 401 && !isRetry && path !== "/api/auth/refresh") {
+    const refreshed = await refreshSession();
+    if (refreshed) return request<T>(path, options, true);
   }
 
   if (res.status === 204) return undefined as T;
