@@ -8,6 +8,7 @@ import { HighlightStyle, syntaxHighlighting, indentUnit } from "@codemirror/lang
 import { tags } from "@lezer/highlight";
 import { searchKeymap } from "@codemirror/search";
 import { GFM } from "@lezer/markdown";
+import { findTitleLine } from "../lib/crypto";
 import { liveMarkdownExtension } from "./editor/liveMarkdown";
 
 const livePreviewCompartment = new Compartment();
@@ -79,8 +80,12 @@ export function Editor({ value, onChange, mode }: EditorProps) {
 
   useEffect(() => {
     if (!containerRef.current) return;
+    const doc = value.replace(/\r\n?/g, "\n");
+    const title = findTitleLine(doc);
+    const anchor = title ? title.end + (doc[title.end] === "\n" ? 1 : 0) : 0;
     const state = EditorState.create({
-      doc: value,
+      doc,
+      selection: { anchor },
       extensions: [
         history(),
         drawSelection(),
@@ -104,6 +109,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
     const view = new EditorView({ state, parent: containerRef.current });
     viewRef.current = view;
     view.focus();
+    view.dispatch({ scrollIntoView: true });
     return () => {
       view.destroy();
       viewRef.current = null;

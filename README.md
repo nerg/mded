@@ -73,6 +73,8 @@ et commencez à écrire.
 
 - Édition markdown (CodeMirror 6) avec coloration syntaxique des blocs de code,
   vue "Édition / Partagé / Aperçu".
+- À l'ouverture d'une note, le curseur se place sur la ligne qui suit le titre,
+  ou à la fin du titre si la note se termine là.
 - Sur smartphone, les modes Direct et Source utilisent l'autocorrection native
   selon les réglages du clavier et du navigateur. mded n'ajoute aucun service
   de correction ; le traitement du texte dépend de ces réglages.

@@ -134,10 +134,20 @@ export async function decryptNote(
   return JSON.parse(new TextDecoder().decode(plaintext));
 }
 
-/** Extracts a note title from its markdown content (first level-1 heading, or first line). */
+/** Finds the source of the title: the first level-1 heading, or first non-blank line. */
+export function findTitleLine(content: string): { text: string; end: number } | null {
+  const heading = /^#\s+(.+)$/m.exec(content);
+  if (heading) return { text: heading[1], end: heading.index + heading[0].length };
+
+  let start = 0;
+  for (const line of content.split("\n")) {
+    if (line.trim()) return { text: line, end: start + line.length };
+    start += line.length + 1;
+  }
+  return null;
+}
+
 export function extractTitle(content: string): string {
-  const headingMatch = content.match(/^#\s+(.+)$/m);
-  if (headingMatch) return headingMatch[1].trim().slice(0, 200);
-  const firstLine = content.split("\n").find((l) => l.trim().length > 0);
-  return firstLine ? firstLine.trim().slice(0, 200) : "Sans titre";
+  const title = findTitleLine(content);
+  return title ? title.text.trim().slice(0, 200) : "Sans titre";
 }
