@@ -3,6 +3,7 @@ import argon2 from "argon2";
 import { v4 as uuid } from "uuid";
 import rateLimit from "express-rate-limit";
 import { pool } from "../db/pool.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
 import { config } from "../config.js";
 import { loginSchema, registerSchema } from "../utils/validation.js";
 import {
@@ -64,7 +65,7 @@ async function issueSession(res: import("express").Response, userId: string, ema
 }
 
 // POST /api/auth/register
-authRouter.post("/register", authLimiter, async (req, res) => {
+authRouter.post("/register", authLimiter, asyncHandler(async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid registration data." });
@@ -92,13 +93,13 @@ authRouter.post("/register", authLimiter, async (req, res) => {
 
   await issueSession(res, id, email);
   res.status(201).json({ id, email });
-});
+}));
 
 // GET /api/auth/salt?email=...
 // Returns the PBKDF2 salt (and whether the account exists) so the client can
 // derive its master key before/while authenticating. Reveals only a salt,
 // never anything secret. Rate limited to slow down enumeration.
-authRouter.get("/salt", authLimiter, async (req, res) => {
+authRouter.get("/salt", authLimiter, asyncHandler(async (req, res) => {
   const email = String(req.query.email ?? "");
   if (!email) {
     res.status(400).json({ error: "Email is required." });
@@ -113,10 +114,10 @@ authRouter.get("/salt", authLimiter, async (req, res) => {
   // response timing/shape doesn't leak whether the account exists.
   const salt = user?.mk_salt ?? hashRefreshToken(email).slice(0, 32);
   res.json({ mkSalt: salt });
-});
+}));
 
 // POST /api/auth/login
-authRouter.post("/login", authLimiter, async (req, res) => {
+authRouter.post("/login", authLimiter, asyncHandler(async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid login data." });
@@ -165,10 +166,10 @@ authRouter.post("/login", authLimiter, async (req, res) => {
     wrappedDek: user.wrapped_dek,
     wrappedDekIv: user.wrapped_dek_iv,
   });
-});
+}));
 
 // POST /api/auth/refresh
-authRouter.post("/refresh", async (req, res) => {
+authRouter.post("/refresh", asyncHandler(async (req, res) => {
   const token = req.cookies?.refresh_token;
   if (!token) {
     res.status(401).json({ error: "No refresh token." });
@@ -199,10 +200,10 @@ authRouter.post("/refresh", async (req, res) => {
 
   await issueSession(res, user.id, user.email);
   res.json({ ok: true });
-});
+}));
 
 // GET /api/auth/me
-authRouter.get("/me", requireAuth, async (req, res) => {
+authRouter.get("/me", requireAuth, asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
     "SELECT id, email, mk_salt, wrapped_dek, wrapped_dek_iv FROM users WHERE id = ?",
     [req.user!.id]
@@ -219,10 +220,10 @@ authRouter.get("/me", requireAuth, async (req, res) => {
     wrappedDek: user.wrapped_dek,
     wrappedDekIv: user.wrapped_dek_iv,
   });
-});
+}));
 
 // POST /api/auth/logout
-authRouter.post("/logout", async (req, res) => {
+authRouter.post("/logout", asyncHandler(async (req, res) => {
   const token = req.cookies?.refresh_token;
   if (token) {
     const tokenHash = hashRefreshToken(token);
@@ -234,4 +235,4 @@ authRouter.post("/logout", async (req, res) => {
   res.clearCookie("refresh_token", { path: "/api/auth" });
   res.clearCookie("csrf_token", { path: "/" });
   res.json({ ok: true });
-});
+}));

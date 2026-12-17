@@ -85,6 +85,9 @@ export function Editor({ value, onChange, mode }: EditorProps) {
         history(),
         drawSelection(),
         EditorView.lineWrapping,
+        window.matchMedia("(pointer: coarse)").matches
+          ? EditorView.contentAttributes.of({ autocorrect: "on", spellcheck: "true" })
+          : [],
         markdown({ codeLanguages: languages, extensions: GFM }),
         syntaxHighlighting(highlightStyle),
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),

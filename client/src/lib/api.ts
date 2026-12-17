@@ -32,18 +32,28 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
   if (options.body) headers.set("content-type", "application/json");
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    method,
-    headers,
-    credentials: "include",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      method,
+      headers,
+      credentials: "include",
+    });
+  } catch {
+    throw new ApiError(0, "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.");
+  }
 
   if (res.status === 204) return undefined as T;
 
   const data = await res.json().catch(() => undefined);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error ?? "Une erreur est survenue.");
+    // No JSON `error` field means the response didn't come from our API
+    // handlers (e.g. a proxy error page while the server restarts).
+    throw new ApiError(
+      res.status,
+      data?.error ?? `Le serveur est momentanément indisponible (erreur ${res.status}). Réessayez dans un instant.`
+    );
   }
   return data as T;
 }

@@ -73,6 +73,9 @@ et commencez à écrire.
 
 - Édition markdown (CodeMirror 6) avec coloration syntaxique des blocs de code,
   vue "Édition / Partagé / Aperçu".
+- Sur smartphone, les modes Direct et Source utilisent l'autocorrection native
+  selon les réglages du clavier et du navigateur. mded n'ajoute aucun service
+  de correction ; le traitement du texte dépend de ces réglages.
 - Rendu markdown standard + GFM (tableaux, listes de tâches, barré) via
   `remark`/`rehype`, sanitization stricte du HTML généré (anti-XSS).
 - 5 thèmes : Clair, Sombre, Dracula, Nord, Solarized — changement à chaud,

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { v4 as uuid } from "uuid";
 import { pool } from "../db/pool.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCsrf } from "../middleware/csrf.js";
 import { noteUpsertSchema } from "../utils/validation.js";
@@ -11,16 +12,16 @@ notesRouter.use(requireAuth);
 
 // GET /api/notes - list all encrypted notes for the current user.
 // Decryption happens entirely client-side; the server never sees plaintext.
-notesRouter.get("/", async (req, res) => {
+notesRouter.get("/", asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
     "SELECT id, ciphertext, iv, created_at, updated_at FROM notes WHERE user_id = ? ORDER BY updated_at DESC",
     [req.user!.id]
   );
   res.json(rows);
-});
+}));
 
 // POST /api/notes - create a new encrypted note.
-notesRouter.post("/", requireCsrf, async (req, res) => {
+notesRouter.post("/", requireCsrf, asyncHandler(async (req, res) => {
   const parsed = noteUpsertSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid note payload." });
@@ -37,10 +38,10 @@ notesRouter.post("/", requireCsrf, async (req, res) => {
     [id]
   );
   res.status(201).json(Array.isArray(rows) ? rows[0] : null);
-});
+}));
 
 // PUT /api/notes/:id - update an existing note (must belong to the user).
-notesRouter.put("/:id", requireCsrf, async (req, res) => {
+notesRouter.put("/:id", requireCsrf, asyncHandler(async (req, res) => {
   const parsed = noteUpsertSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid note payload." });
@@ -60,10 +61,10 @@ notesRouter.put("/:id", requireCsrf, async (req, res) => {
     [req.params.id]
   );
   res.json(Array.isArray(rows) ? rows[0] : null);
-});
+}));
 
 // DELETE /api/notes/:id
-notesRouter.delete("/:id", requireCsrf, async (req, res) => {
+notesRouter.delete("/:id", requireCsrf, asyncHandler(async (req, res) => {
   const [result] = await pool.query(
     "DELETE FROM notes WHERE id = ? AND user_id = ?",
     [req.params.id, req.user!.id]
@@ -73,4 +74,4 @@ notesRouter.delete("/:id", requireCsrf, async (req, res) => {
     return;
   }
   res.status(204).send();
-});
+}));
