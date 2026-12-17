@@ -2,6 +2,12 @@
    CodeMirror theme, markdown preview) consumes these variables only, so
    adding a new theme means adding one block here. */
 
+:root {
+  --markdown-heading: var(--accent);
+  --markdown-strong: var(--code-keyword);
+  --markdown-emphasis: var(--code-string);
+}
+
 :root,
 [data-theme="dark"] {
   --bg: #15171c;
@@ -101,6 +107,7 @@
   --code-comment: #586e75;
   --code-number: #cb4b16;
   --code-function: #268bd2;
+  --markdown-heading: #6bb6ea;
 }
 
 :root {

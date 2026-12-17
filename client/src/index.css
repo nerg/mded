@@ -572,6 +572,18 @@ button {
   font-size: var(--content-font-size);
 }
 
+.markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--markdown-heading);
+}
+
+.markdown-body strong {
+  color: var(--markdown-strong);
+}
+
+.markdown-body em {
+  color: var(--markdown-emphasis);
+}
+
 .markdown-body h1,
 .markdown-body h2,
 .markdown-body h3 {

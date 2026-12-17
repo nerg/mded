@@ -15,13 +15,25 @@ const livePreviewCompartment = new Compartment();
 
 export type EditorMode = "live" | "source";
 
+function insertDate(view: EditorView): boolean {
+  if (view.state.readOnly) return false;
+  const date = new Date();
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  view.dispatch(view.state.replaceSelection(`**${day}.${month}.${date.getFullYear()}**`), {
+    scrollIntoView: true,
+    userEvent: "input",
+  });
+  return true;
+}
+
 const highlightStyle = HighlightStyle.define([
-  { tag: tags.heading1, fontSize: "1.6em", fontWeight: "700" },
-  { tag: tags.heading2, fontSize: "1.35em", fontWeight: "700" },
-  { tag: tags.heading3, fontSize: "1.15em", fontWeight: "700" },
-  { tag: [tags.heading4, tags.heading5, tags.heading6], fontWeight: "700" },
-  { tag: tags.strong, fontWeight: "700" },
-  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.heading1, fontSize: "1.6em", fontWeight: "700", color: "var(--markdown-heading)" },
+  { tag: tags.heading2, fontSize: "1.35em", fontWeight: "700", color: "var(--markdown-heading)" },
+  { tag: tags.heading3, fontSize: "1.15em", fontWeight: "700", color: "var(--markdown-heading)" },
+  { tag: [tags.heading4, tags.heading5, tags.heading6], fontWeight: "700", color: "var(--markdown-heading)" },
+  { tag: tags.strong, fontWeight: "700", color: "var(--markdown-strong)" },
+  { tag: tags.emphasis, fontStyle: "italic", color: "var(--markdown-emphasis)" },
   { tag: tags.strikethrough, textDecoration: "line-through", color: "var(--text-muted)" },
   { tag: tags.link, color: "var(--accent)", textDecoration: "underline" },
   { tag: tags.url, color: "var(--accent)" },
@@ -96,7 +108,13 @@ export function Editor({ value, onChange, mode }: EditorProps) {
         indentUnit.of("    "),
         markdown({ codeLanguages: languages, extensions: GFM }),
         syntaxHighlighting(highlightStyle),
-        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+        keymap.of([
+          { key: "Ctrl-Shift-d", run: insertDate, preventDefault: true },
+          indentWithTab,
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...searchKeymap,
+        ]),
         theme,
         livePreviewCompartment.of(mode === "live" ? liveMarkdownExtension() : []),
         EditorView.updateListener.of((update) => {

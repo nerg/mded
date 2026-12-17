@@ -73,6 +73,9 @@ et commencez à écrire.
 
 - Édition markdown (CodeMirror 6) avec coloration syntaxique des blocs de code,
   vue "Édition / Partagé / Aperçu".
+- **Ctrl+Maj+D** insère la date locale en gras (`**jj.mm.aaaa**`) dans l'éditeur.
+  Les titres, le gras et l'italique reprennent les couleurs du thème en édition
+  et en aperçu.
 - En mode Direct, les titres sont plus espacés et les deux premiers niveaux
   de retrait des listes se distinguent par la forme et la couleur des puces.
 - À l'ouverture d'une note, le curseur se place sur la ligne qui suit le titre,
