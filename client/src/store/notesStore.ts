@@ -1,11 +1,16 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import { decryptNote, encryptNote, extractTitle } from "../lib/crypto";
+import {
+  DEFAULT_NOTE_CATEGORY,
+  decryptNote,
+  encryptNote,
+  extractTitle,
+  type NoteCategory,
+  type NotePayload,
+} from "../lib/crypto";
 
-export interface Note {
+export interface Note extends NotePayload {
   id: string;
-  title: string;
-  content: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -13,21 +18,25 @@ export interface Note {
 interface NotesState {
   notes: Note[];
   selectedId: string | null;
+  activeCategory: NoteCategory;
   search: string;
   loading: boolean;
   loadAll: (dek: CryptoKey) => Promise<void>;
   select: (id: string | null) => void;
+  setActiveCategory: (category: NoteCategory) => void;
   setSearch: (q: string) => void;
-  createNote: (dek: CryptoKey) => Promise<string>;
+  createNote: (dek: CryptoKey, category: NoteCategory) => Promise<string>;
   updateContent: (dek: CryptoKey, id: string, content: string) => Promise<void>;
+  moveNote: (dek: CryptoKey, id: string, category: NoteCategory) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
-  importNote: (dek: CryptoKey, title: string, content: string) => Promise<void>;
+  importNote: (dek: CryptoKey, title: string, content: string, category: NoteCategory) => Promise<void>;
   reset: () => void;
 }
 
 export const useNotesStore = create<NotesState>((set, get) => ({
   notes: [],
   selectedId: null,
+  activeCategory: DEFAULT_NOTE_CATEGORY,
   search: "",
   loading: false,
 
@@ -37,11 +46,10 @@ export const useNotesStore = create<NotesState>((set, get) => ({
       const raw = await api.listNotes();
       const decrypted = await Promise.all(
         raw.map(async (n) => {
-          const { title, content } = await decryptNote(dek, n.ciphertext, n.iv);
+          const payload = await decryptNote(dek, n.ciphertext, n.iv);
           return {
             id: n.id,
-            title,
-            content,
+            ...payload,
             updatedAt: n.updated_at,
             createdAt: n.created_at,
           } satisfies Note;
@@ -59,35 +67,28 @@ export const useNotesStore = create<NotesState>((set, get) => ({
     set({ selectedId: id });
   },
 
+  setActiveCategory(category) {
+    set((state) => state.activeCategory === category ? state : {
+      activeCategory: category,
+      selectedId: null,
+    });
+  },
+
   setSearch(q) {
     set({ search: q });
   },
 
-  async createNote(dek) {
+  createNote(dek, category) {
     const content = "";
-    const title = extractTitle(content);
-    const { ciphertext, iv } = await encryptNote(dek, { title, content });
-    const created = await api.createNote({ ciphertext, iv });
-    const note: Note = {
-      id: created.id,
-      title,
-      content,
-      updatedAt: created.updated_at,
-      createdAt: created.created_at,
-    };
-    set({ notes: [note, ...get().notes], selectedId: note.id });
-    return note.id;
+    return addNote(dek, { title: extractTitle(content), content, category });
   },
 
-  async updateContent(dek, id, content) {
-    const title = extractTitle(content);
-    const { ciphertext, iv } = await encryptNote(dek, { title, content });
-    const updated = await api.updateNote(id, { ciphertext, iv });
-    set({
-      notes: get()
-        .notes.map((n) => (n.id === id ? { ...n, title, content, updatedAt: updated.updated_at } : n))
-        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
-    });
+  updateContent(dek, id, content) {
+    return saveNote(dek, id, { title: extractTitle(content), content });
+  },
+
+  moveNote(dek, id, category) {
+    return saveNote(dek, id, { category });
   },
 
   async deleteNote(id) {
@@ -99,20 +100,60 @@ export const useNotesStore = create<NotesState>((set, get) => ({
     });
   },
 
-  async importNote(dek, title, content) {
-    const { ciphertext, iv } = await encryptNote(dek, { title, content });
-    const created = await api.createNote({ ciphertext, iv });
-    const note: Note = {
-      id: created.id,
-      title,
-      content,
-      updatedAt: created.updated_at,
-      createdAt: created.created_at,
-    };
-    set({ notes: [note, ...get().notes], selectedId: note.id });
+  async importNote(dek, title, content, category) {
+    await addNote(dek, { title, content, category });
   },
 
   reset() {
-    set({ notes: [], selectedId: null, search: "", loading: false });
+    set({
+      notes: [],
+      selectedId: null,
+      activeCategory: DEFAULT_NOTE_CATEGORY,
+      search: "",
+      loading: false,
+    });
   },
 }));
+
+async function addNote(dek: CryptoKey, payload: NotePayload): Promise<string> {
+  const created = await api.createNote(await encryptNote(dek, payload));
+  const note: Note = {
+    ...payload,
+    id: created.id,
+    updatedAt: created.updated_at,
+    createdAt: created.created_at,
+  };
+  useNotesStore.setState((state) => ({
+    notes: [note, ...state.notes],
+    selectedId: state.activeCategory === note.category ? note.id : state.selectedId,
+  }));
+  return note.id;
+}
+
+const pendingWrites = new Map<string, Promise<void>>();
+
+async function saveNote(dek: CryptoKey, id: string, changes: Partial<NotePayload>): Promise<void> {
+  async function persist() {
+    const note = useNotesStore.getState().notes.find((n) => n.id === id);
+    if (!note) throw new Error("Note introuvable.");
+    const { title, content, category } = note;
+    const payload = { title, content, category, ...changes };
+    const updated = await api.updateNote(id, await encryptNote(dek, payload));
+    useNotesStore.setState((state) => ({
+      notes: state.notes
+        .map((n) => (n.id === id ? { ...n, ...payload, updatedAt: updated.updated_at } : n))
+        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
+      activeCategory: state.selectedId === id ? payload.category : state.activeCategory,
+    }));
+  }
+
+  // A move and an autosave replace the same ciphertext; each must start from the last saved payload.
+  const previous = pendingWrites.get(id);
+  const write = previous ? previous.then(persist, persist) : persist();
+  pendingWrites.set(id, write);
+  try {
+    await write;
+  } finally {
+    if (pendingWrites.get(id) === write) pendingWrites.delete(id);
+  }
+}

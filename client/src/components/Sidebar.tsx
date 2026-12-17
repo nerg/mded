@@ -5,6 +5,11 @@ import { useUIStore } from "../store/uiStore";
 import { extractTitle } from "../lib/crypto";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
+const noteTabs = [
+  { category: "private", label: "Privé" },
+  { category: "work", label: "Travail" },
+] as const;
+
 function relativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const minutes = Math.round(diffMs / 60000);
@@ -18,6 +23,8 @@ function relativeTime(iso: string): string {
 
 export function Sidebar() {
   const allNotes = useNotesStore((s) => s.notes);
+  const activeCategory = useNotesStore((s) => s.activeCategory);
+  const setActiveCategory = useNotesStore((s) => s.setActiveCategory);
   const search = useNotesStore((s) => s.search);
   const setSearch = useNotesStore((s) => s.setSearch);
   // Zustand/useSyncExternalStore requires a selector to return a stable
@@ -27,11 +34,11 @@ export function Sidebar() {
   // non-empty. Derive the filtered list locally instead, memoized.
   const notes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return allNotes;
     return allNotes.filter(
-      (n) => n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)
+      (n) => n.category === activeCategory
+        && (!q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q))
     );
-  }, [allNotes, search]);
+  }, [allNotes, activeCategory, search]);
   const selectedId = useNotesStore((s) => s.selectedId);
   const select = useNotesStore((s) => s.select);
   const createNote = useNotesStore((s) => s.createNote);
@@ -47,8 +54,21 @@ export function Sidebar() {
 
   async function handleNewNote() {
     if (!dek) return;
-    await createNote(dek);
-    closeSidebarOnMobile();
+    await createNote(dek, activeCategory);
+    if (useNotesStore.getState().activeCategory === activeCategory) closeSidebarOnMobile();
+  }
+
+  function handleTabKey(e: React.KeyboardEvent<HTMLDivElement>) {
+    let category = activeCategory;
+    if (e.key === "Home") category = "private";
+    else if (e.key === "End") category = "work";
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      category = activeCategory === "private" ? "work" : "private";
+    } else return;
+
+    e.preventDefault();
+    setActiveCategory(category);
+    e.currentTarget.querySelector<HTMLButtonElement>(`#notes-tab-${category}`)?.focus();
   }
 
   function handleSelect(id: string) {
@@ -62,10 +82,10 @@ export function Sidebar() {
     for (const file of Array.from(files)) {
       const text = await file.text();
       const title = extractTitle(text) || file.name.replace(/\.md$/i, "");
-      await importNote(dek, title, text);
+      await importNote(dek, title, text, activeCategory);
     }
     e.target.value = "";
-    closeSidebarOnMobile();
+    if (useNotesStore.getState().activeCategory === activeCategory) closeSidebarOnMobile();
   }
 
   return (
@@ -91,6 +111,40 @@ export function Sidebar() {
         </div>
       </div>
 
+      <div className="sidebar-tabs" role="tablist" aria-label="Catégories de notes" onKeyDown={handleTabKey}>
+        {noteTabs.map(({ category, label }) => (
+          <button
+            key={category}
+            id={`notes-tab-${category}`}
+            type="button"
+            role="tab"
+            aria-selected={category === activeCategory}
+            aria-controls={`notes-panel-${category}`}
+            tabIndex={category === activeCategory ? 0 : -1}
+            onClick={() => setActiveCategory(category)}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {category === "work" ? (
+                <path d="M3 8h18v12H3z M8 8V5h8v3 M3 12c6 3 12 3 18 0" />
+              ) : (
+                <path d="M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2" />
+              )}
+            </svg>
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="sidebar-search">
         <input
           type="search"
@@ -114,19 +168,30 @@ export function Sidebar() {
         />
       </div>
 
-      <nav className="note-list">
-        {notes.length === 0 && <p className="empty-hint">Aucune note.</p>}
-        {notes.map((n) => (
-          <button
-            key={n.id}
-            className={`note-item ${n.id === selectedId ? "active" : ""}`}
-            onClick={() => handleSelect(n.id)}
-          >
-            <span className="note-item-title">{n.title}</span>
-            <span className="note-item-meta">{relativeTime(n.updatedAt)}</span>
-          </button>
-        ))}
-      </nav>
+      {noteTabs.map(({ category }) => (
+        <div
+          key={category}
+          className="note-list"
+          role="tabpanel"
+          id={`notes-panel-${category}`}
+          aria-labelledby={`notes-tab-${category}`}
+          hidden={category !== activeCategory}
+          tabIndex={notes.length === 0 ? 0 : undefined}
+        >
+          {category === activeCategory && (notes.length === 0 ? (
+            <p className="empty-hint">{search.trim() ? "Aucune note trouvée." : "Aucune note."}</p>
+          ) : notes.map((n) => (
+            <button
+              key={n.id}
+              className={`note-item ${n.id === selectedId ? "active" : ""}`}
+              onClick={() => handleSelect(n.id)}
+            >
+              <span className="note-item-title">{n.title}</span>
+              <span className="note-item-meta">{relativeTime(n.updatedAt)}</span>
+            </button>
+          )))}
+        </div>
+      ))}
 
       <div className="sidebar-footer">
         <span className="user-email" title={email ?? ""}>

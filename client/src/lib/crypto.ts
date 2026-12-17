@@ -106,9 +106,13 @@ export async function unwrapDek(
   ]);
 }
 
+export type NoteCategory = "private" | "work";
+export const DEFAULT_NOTE_CATEGORY: NoteCategory = "private";
+
 export interface NotePayload {
   title: string;
   content: string;
+  category: NoteCategory;
 }
 
 export async function encryptNote(
@@ -131,7 +135,13 @@ export async function decryptNote(
     dek,
     base64ToBuf(ciphertext)
   );
-  return JSON.parse(new TextDecoder().decode(plaintext));
+  const { title, content, category = DEFAULT_NOTE_CATEGORY }: Omit<NotePayload, "category"> & {
+    category?: unknown;
+  } = JSON.parse(new TextDecoder().decode(plaintext));
+  if (category !== "private" && category !== "work") {
+    throw new Error("Catégorie de note inconnue.");
+  }
+  return { title, content, category };
 }
 
 /** Finds the source of the title: the first level-1 heading, or first non-blank line. */

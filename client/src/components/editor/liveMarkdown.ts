@@ -6,9 +6,9 @@
 //
 // Headings/bold/italic/strikethrough/links/code *coloring* already comes
 // from the tag-based HighlightStyle in Editor.tsx - this module only adds
-// the "hide the markup" + widget behavior on top of it.
+// the live layout, "hide the markup" and widget behavior on top of it.
 
-import { EditorSelection, type EditorState, Prec, type Range, StateField } from "@codemirror/state";
+import { countColumn, EditorSelection, type EditorState, Prec, type Range, StateField } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -18,7 +18,7 @@ import {
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
-import { syntaxTree } from "@codemirror/language";
+import { getIndentUnit, syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import hljs, { type HLJSApi, type Language, type Mode } from "highlight.js";
 
@@ -220,13 +220,19 @@ class ArrowWidget extends WidgetType {
 }
 
 class BulletWidget extends WidgetType {
-  eq() {
-    return true;
+  readonly depth: 0 | 1 | 2;
+  constructor(depth: 0 | 1 | 2) {
+    super();
+    this.depth = depth;
+  }
+  eq(other: BulletWidget) {
+    return this.depth === other.depth;
   }
   toDOM() {
     const span = document.createElement("span");
     span.className = "cm-list-bullet";
-    span.textContent = "•";
+    span.dataset.depth = String(this.depth);
+    span.textContent = ["•", "◦", "▪"][this.depth];
     return span;
   }
 }
@@ -499,6 +505,7 @@ function buildDecorations(view: EditorView): DecorationSet {
   const decorations: Range<Decoration>[] = [];
   const state = view.state;
   const tree = syntaxTree(state);
+  const indentWidth = getIndentUnit(state);
 
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
@@ -583,19 +590,19 @@ function buildDecorations(view: EditorView): DecorationSet {
           case "ListMark": {
             const text = state.doc.sliceString(nf, nt);
             if (/^[-*+]$/.test(text)) {
-              decorations.push(Decoration.replace({ widget: new BulletWidget() }).range(nf, nt));
               const line = state.doc.lineAt(nf);
               // The leading indentation is real whitespace in the document (so
               // Tab/Shift-Tab keep working on the raw text), but its on-screen
               // width can't be predicted from the character count: the editor
               // uses a proportional font, not a monospace one, so N spaces
-              // don't measure as N "ch" units. Hide it and re-derive a nesting
-              // *level* instead (indentUnit is 4 spaces - see Editor.tsx),
-              // then indent purely via CSS using fixed em-per-level steps,
-              // which render identically regardless of the raw text's width.
+              // don't measure as N "ch" units. Hide it and let CSS indent by
+              // fixed steps, using columns so tabs and spaces agree.
               const indentChars = nf - line.from;
               if (indentChars > 0) decorations.push(hideableRange(line.from, nf));
-              const level = indentChars / 4;
+              const level = countColumn(line.text, state.tabSize, indentChars) / indentWidth;
+              const depth = Math.floor(level);
+              const widget = new BulletWidget(depth === 1 || depth === 2 ? depth : 0);
+              decorations.push(Decoration.replace({ widget }).range(nf, nt));
               decorations.push(
                 Decoration.line({
                   attributes: { class: "cm-list-line", style: `--list-level: ${level};` },
@@ -655,6 +662,32 @@ function buildDecorations(view: EditorView): DecorationSet {
 
   return Decoration.set(decorations, true);
 }
+
+const headingLine = Decoration.line({ attributes: { class: "cm-heading-line" } });
+
+function buildHeadingDecorations(state: EditorState): DecorationSet {
+  const decorations: Range<Decoration>[] = [];
+  syntaxTree(state).iterate({
+    enter(ref) {
+      if (/^(?:ATXHeading[1-6]|SetextHeading[12])$/.test(ref.name)) {
+        decorations.push(headingLine.range(state.doc.lineAt(ref.to).from));
+        return false;
+      }
+    },
+  });
+  return Decoration.set(decorations);
+}
+
+// Provide the padding before the viewport is computed, as it changes line heights.
+const headingField = StateField.define<DecorationSet>({
+  create: buildHeadingDecorations,
+  update(value, tr) {
+    return tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)
+      ? buildHeadingDecorations(tr.state)
+      : value;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
 
 /** Without a following blank line, GFM table parsing keeps absorbing any
  * subsequent plain-text lines into the "Table" node as degenerate
@@ -861,5 +894,5 @@ const linkClickHandler = EditorView.domEventHandlers({
 });
 
 export function liveMarkdownExtension() {
-  return [livePreviewPlugin, tableField, codeField, tableNavigationKeymap, linkClickHandler];
+  return [livePreviewPlugin, headingField, tableField, codeField, tableNavigationKeymap, linkClickHandler];
 }

@@ -31,12 +31,16 @@ function wordCount(text: string): number {
 export function Workspace({ note }: { note: Note }) {
   const dek = useAuthStore((s) => s.dek);
   const updateContent = useNotesStore((s) => s.updateContent);
+  const moveNote = useNotesStore((s) => s.moveNote);
   const deleteNote = useNotesStore((s) => s.deleteNote);
   const select = useNotesStore((s) => s.select);
 
   const [content, setContent] = useState(note.content);
   const [viewMode, setViewMode] = useState<ViewMode>("live");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
+  const [moveState, setMoveState] = useState<"idle" | "moving" | "error">("idle");
+  const destination = note.category === "private" ? "work" : "private";
+  const destinationLabel = destination === "work" ? "Travail" : "Privé";
   const lastSavedContent = useRef(note.content);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zenMode = useUIStore((s) => s.zenMode);
@@ -111,6 +115,18 @@ export function Workspace({ note }: { note: Note }) {
     select(null);
   }
 
+  async function handleMove() {
+    if (!dek) return;
+    setMoveState("moving");
+    try {
+      await moveNote(dek, note.id, destination);
+      setMoveState("idle");
+    } catch (err) {
+      console.error("Échec du déplacement de la note :", err);
+      setMoveState("error");
+    }
+  }
+
   return (
     <section className="workspace">
       <header className="workspace-toolbar">
@@ -155,6 +171,15 @@ export function Workspace({ note }: { note: Note }) {
           <button className="icon-btn" onClick={() => downloadMarkdown(note.title, content)} title="Exporter en .md">
             Exporter
           </button>
+          <button
+            className="icon-btn"
+            onClick={handleMove}
+            disabled={moveState === "moving"}
+            title={`Déplacer la note vers ${destinationLabel}`}
+          >
+            {moveState === "moving" ? "Déplacement…" : `Vers ${destinationLabel}`}
+          </button>
+          {moveState === "error" && <span className="save-indicator" role="alert">Déplacement impossible.</span>}
           <button className="icon-btn danger" onClick={handleDelete} title="Supprimer la note">
             Supprimer
           </button>

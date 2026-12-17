@@ -15,9 +15,9 @@ Le serveur ne stocke **jamais** vos notes en clair.
   (DEK, AES-256-GCM) aléatoire, qui chiffre réellement vos notes. Cette DEK est
   elle-même chiffrée ("wrappée") par la clé maîtresse avant d'être envoyée au
   serveur — le serveur ne voit donc qu'un blob inutilisable sans le mot de passe.
-- Chaque note est chiffrée côté client (AES-GCM, IV unique) avant l'envoi ; le
-  titre (extrait automatiquement du premier `# Titre`) fait partie du contenu
-  chiffré. Le serveur ne stocke que du ciphertext.
+- Chaque note est chiffrée côté client (AES-GCM, IV unique) avant l'envoi ;
+  son titre et sa catégorie (Privé ou Travail) sont chiffrés avec le texte.
+  Le serveur ne stocke que du ciphertext.
 - La recherche se fait entièrement côté client, sur les notes déjà déchiffrées
   en mémoire.
 - Session : cookies `httpOnly`, `Secure` (en prod), `SameSite=strict`, courte
@@ -73,6 +73,8 @@ et commencez à écrire.
 
 - Édition markdown (CodeMirror 6) avec coloration syntaxique des blocs de code,
   vue "Édition / Partagé / Aperçu".
+- En mode Direct, les titres sont plus espacés et les deux premiers niveaux
+  de retrait des listes se distinguent par la forme et la couleur des puces.
 - À l'ouverture d'une note, le curseur se place sur la ligne qui suit le titre,
   ou à la fin du titre si la note se termine là.
 - Sur smartphone, les modes Direct et Source utilisent l'autocorrection native
@@ -84,6 +86,9 @@ et commencez à écrire.
   mémorisé localement.
 - Liste des notes dans la colonne de gauche, titre auto-déduit du premier
   titre `# ...` du document, recherche plein texte côté client.
+- Onglets Privé et Travail : les notes existantes non classées apparaissent
+  dans Privé. La création, l'import et la recherche s'appliquent à l'onglet
+  actif. Le bouton « Vers Travail » ou « Vers Privé » déplace la note ouverte.
 - Import de fichiers `.md`/`.markdown` (plusieurs à la fois) et export de la
   note courante en `.md`.
 - Auto-sauvegarde (debounce 700 ms) avec indicateur d'état.
