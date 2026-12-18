@@ -896,7 +896,10 @@ button {
   }
 
   .pane .cm-editor {
-    font-size: 16px;
+    /* Use the normal content font size (already > 16px) instead of a
+     * smaller fixed value, while still staying above the 16px threshold
+     * that stops iOS Safari from zooming in on focus. */
+    font-size: var(--content-font-size);
   }
 
   .pane .cm-editor .cm-content {

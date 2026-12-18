@@ -126,7 +126,12 @@ export function Editor({ value, onChange, mode }: EditorProps) {
     });
     const view = new EditorView({ state, parent: containerRef.current });
     viewRef.current = view;
-    view.focus();
+    // Don't auto-focus on touch devices: focusing immediately pops up the
+    // on-screen keyboard as soon as a note is opened, before the user has
+    // asked to edit anything. Let them tap in to bring up the keyboard.
+    if (!window.matchMedia("(pointer: coarse)").matches) {
+      view.focus();
+    }
     view.dispatch({ scrollIntoView: true });
     return () => {
       view.destroy();
