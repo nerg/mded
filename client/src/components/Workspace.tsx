@@ -35,25 +35,20 @@ export function Workspace({ note }: { note: Note }) {
   const deleteNote = useNotesStore((s) => s.deleteNote);
   const select = useNotesStore((s) => s.select);
 
-  const [content, setContent] = useState(note.content);
+  const [draft, setDraft] = useState<string | null>(null);
+  const content = draft ?? note.content;
   const [viewMode, setViewMode] = useState<ViewMode>("live");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [moveState, setMoveState] = useState<"idle" | "moving" | "error">("idle");
   const destination = note.category === "private" ? "work" : "private";
   const destinationLabel = destination === "work" ? "Travail" : "Privé";
-  const lastSavedContent = useRef(note.content);
+  const editVersion = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zenMode = useUIStore((s) => s.zenMode);
   const toggleZen = useUIStore((s) => s.toggleZen);
   // Smartphone screens only need direct (live) + minimal mode: no room/need
   // for the source & preview switch.
   const [isMobile] = useState(isMobileLayout);
-
-  useEffect(() => {
-    setContent(note.content);
-    lastSavedContent.current = note.content;
-    setSaveState("saved");
-  }, [note.id, note.content]);
 
   useEffect(() => {
     function handleKeydown(e: KeyboardEvent) {
@@ -75,20 +70,18 @@ export function Workspace({ note }: { note: Note }) {
     };
   }, [note.id]);
 
-  async function attemptSave(value: string) {
+  async function attemptSave(value: string, version: number) {
     if (retryTimer.current) {
       clearTimeout(retryTimer.current);
       retryTimer.current = null;
     }
     if (!dek) return;
-    if (value === lastSavedContent.current) {
-      setSaveState("saved");
-      return;
-    }
     try {
       await updateContent(dek, note.id, value);
-      lastSavedContent.current = value;
-      setSaveState("saved");
+      if (version === editVersion.current) {
+        setDraft(null);
+        setSaveState("saved");
+      }
     } catch (err) {
       // Network blip, expired/revoked session, server down, etc. Surface it
       // instead of failing silently (the edit otherwise only lives in memory
@@ -96,17 +89,23 @@ export function Workspace({ note }: { note: Note }) {
       // until it goes through or the user edits again (which reschedules
       // this same retry with the newer content).
       console.error("Échec de l'enregistrement de la note:", err);
-      setSaveState("error");
-      retryTimer.current = setTimeout(() => attemptSave(value), 5000);
+      if (version === editVersion.current) {
+        setSaveState("error");
+        retryTimer.current = setTimeout(() => attemptSave(value, version), 5000);
+      }
     }
   }
 
   const debouncedSave = useDebouncedCallback(attemptSave, 700);
 
   function handleChange(value: string) {
-    setContent(value);
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
+    setDraft(value);
     setSaveState("saving");
-    debouncedSave(value);
+    debouncedSave(value, ++editVersion.current);
   }
 
   async function handleDelete() {

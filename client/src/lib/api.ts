@@ -124,7 +124,7 @@ export const api = {
   listNotes: () =>
     request<
       Array<{ id: string; ciphertext: string; iv: string; created_at: string; updated_at: string }>
-    >("/api/notes"),
+    >("/api/notes", { cache: "no-store" }),
 
   createNote: (body: { ciphertext: string; iv: string }) =>
     request<{ id: string; ciphertext: string; iv: string; created_at: string; updated_at: string }>(

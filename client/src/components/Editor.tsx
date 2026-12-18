@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, Transaction } from "@codemirror/state";
 import { EditorView, keymap, drawSelection } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
@@ -118,7 +118,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
         theme,
         livePreviewCompartment.of(mode === "live" ? liveMarkdownExtension() : []),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
+          if (update.transactions.some((tr) => tr.docChanged && !tr.annotation(Transaction.remote))) {
             onChangeRef.current(update.state.doc.toString());
           }
         }),
@@ -134,6 +134,20 @@ export function Editor({ value, onChange, mode }: EditorProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const doc = view.state.toText(value);
+    if (doc.eq(view.state.doc)) return;
+    const anchor = Math.min(view.state.selection.main.anchor, doc.length);
+    const head = Math.min(view.state.selection.main.head, doc.length);
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: doc },
+      selection: { anchor, head },
+      annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+    });
+  }, [value]);
 
   useEffect(() => {
     const view = viewRef.current;

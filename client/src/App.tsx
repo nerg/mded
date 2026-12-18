@@ -16,9 +16,26 @@ function MainApp() {
   const zenMode = useUIStore((s) => s.zenMode);
 
   useEffect(() => {
-    if (dek) loadAll(dek).catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dek]);
+    if (!dek) return;
+    const key = dek;
+    function refresh() {
+      if (document.visibilityState === "visible") {
+        loadAll(key).catch((err) => console.error("Échec de la synchronisation des notes :", err));
+      }
+    }
+
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, 30_000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
+  }, [dek, loadAll, selectedId]);
 
   useEffect(() => {
     function handleKeydown(e: KeyboardEvent) {

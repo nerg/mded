@@ -95,6 +95,9 @@ et commencez à écrire.
 - Import de fichiers `.md`/`.markdown` (plusieurs à la fois) et export de la
   note courante en `.md`.
 - Auto-sauvegarde (debounce 700 ms) avec indicateur d'état.
+- Synchronisation à l'ouverture d'une note, au retour dans l'application
+  et toutes les 30 secondes tant qu'elle est visible. Un brouillon en cours
+  n'est pas remplacé par une mise à jour distante.
 
 ## Limitations connues / pistes d'amélioration
 

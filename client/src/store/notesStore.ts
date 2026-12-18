@@ -33,6 +33,11 @@ interface NotesState {
   reset: () => void;
 }
 
+let loadEpoch = 0;
+let inFlightLoad: Promise<void> | null = null;
+let queuedLoad: Promise<void> | null = null;
+let queuedDek: CryptoKey | null = null;
+
 export const useNotesStore = create<NotesState>((set, get) => ({
   notes: [],
   selectedId: null,
@@ -40,27 +45,30 @@ export const useNotesStore = create<NotesState>((set, get) => ({
   search: "",
   loading: false,
 
-  async loadAll(dek) {
-    set({ loading: true });
-    try {
-      const raw = await api.listNotes();
-      const decrypted = await Promise.all(
-        raw.map(async (n) => {
-          const payload = await decryptNote(dek, n.ciphertext, n.iv);
-          return {
-            id: n.id,
-            ...payload,
-            updatedAt: n.updated_at,
-            createdAt: n.created_at,
-          } satisfies Note;
-        })
-      );
-      decrypted.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-      set({ notes: decrypted, loading: false });
-    } catch (err) {
-      set({ loading: false });
-      throw err;
+  loadAll(dek) {
+    if (!inFlightLoad) {
+      const load: Promise<void> = fetchAndMerge(dek, loadEpoch).finally(() => {
+        if (inFlightLoad === load) inFlightLoad = null;
+      });
+      inFlightLoad = load;
+      return load;
     }
+    // A fetch is already running but may have started before the latest
+    // remote save: queue one more fetch instead of dropping this request.
+    queuedDek = dek;
+    if (!queuedLoad) {
+      const epoch = loadEpoch;
+      queuedLoad = inFlightLoad
+        .catch(() => undefined)
+        .then(() => {
+          queuedLoad = null;
+          const key = queuedDek;
+          queuedDek = null;
+          if (epoch !== loadEpoch || !key) return;
+          return get().loadAll(key);
+        });
+    }
+    return queuedLoad;
   },
 
   select(id) {
@@ -105,6 +113,10 @@ export const useNotesStore = create<NotesState>((set, get) => ({
   },
 
   reset() {
+    loadEpoch++;
+    inFlightLoad = null;
+    queuedLoad = null;
+    queuedDek = null;
     set({
       notes: [],
       selectedId: null,
@@ -114,6 +126,47 @@ export const useNotesStore = create<NotesState>((set, get) => ({
     });
   },
 }));
+
+async function fetchAndMerge(dek: CryptoKey, epoch: number): Promise<void> {
+  const before = new Map(useNotesStore.getState().notes.map((note) => [note.id, note]));
+  useNotesStore.setState({ loading: true });
+  try {
+    const raw = await api.listNotes();
+    const decrypted = await Promise.all(
+      raw.map(async (n) => {
+        const payload = await decryptNote(dek, n.ciphertext, n.iv);
+        return {
+          id: n.id,
+          ...payload,
+          updatedAt: n.updated_at,
+          createdAt: n.created_at,
+        } satisfies Note;
+      })
+    );
+    if (epoch !== loadEpoch) return;
+    useNotesStore.setState((state) => {
+      const merged = new Map(decrypted.map((note) => [note.id, note]));
+      // The response can predate local writes that completed during this fetch.
+      const currentIds = new Set(state.notes.map((note) => note.id));
+      for (const id of before.keys()) {
+        if (!currentIds.has(id)) merged.delete(id);
+      }
+      for (const note of state.notes) {
+        if (before.get(note.id) !== note || pendingWrites.has(note.id)) merged.set(note.id, note);
+      }
+      const selected = state.selectedId ? merged.get(state.selectedId) : undefined;
+      return {
+        notes: [...merged.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+        selectedId: selected?.id ?? null,
+        activeCategory: selected?.category ?? state.activeCategory,
+        loading: false,
+      };
+    });
+  } catch (err) {
+    if (epoch === loadEpoch) useNotesStore.setState({ loading: false });
+    throw err;
+  }
+}
 
 async function addNote(dek: CryptoKey, payload: NotePayload): Promise<string> {
   const created = await api.createNote(await encryptNote(dek, payload));
