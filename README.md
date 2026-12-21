@@ -80,9 +80,11 @@ et commencez à écrire.
   de retrait des listes se distinguent par la forme et la couleur des puces.
 - À l'ouverture d'une note, le curseur se place sur la ligne qui suit le titre,
   ou à la fin du titre si la note se termine là.
-- Sur smartphone, les modes Direct et Source utilisent l'autocorrection native
-  selon les réglages du clavier et du navigateur. mded n'ajoute aucun service
-  de correction ; le traitement du texte dépend de ces réglages.
+- Les modes Direct et Source utilisent la correction orthographique native du
+  navigateur (`spellcheck`) ; sur smartphone, l'autocorrection du clavier est
+  également activée. mded n'ajoute aucun service de correction propre ; le
+  traitement du texte dépend des réglages du navigateur et, sur mobile, du
+  clavier.
 - Rendu markdown standard + GFM (tableaux, listes de tâches, barré) via
   `remark`/`rehype`, sanitization stricte du HTML généré (anti-XSS).
 - 5 thèmes : Clair, Sombre, Dracula, Nord, Solarized — changement à chaud,

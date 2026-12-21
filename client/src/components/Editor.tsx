@@ -104,7 +104,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
         EditorView.lineWrapping,
         window.matchMedia("(pointer: coarse)").matches
           ? EditorView.contentAttributes.of({ autocorrect: "on", spellcheck: "true" })
-          : [],
+          : EditorView.contentAttributes.of({ spellcheck: "true" }),
         indentUnit.of("    "),
         markdown({ codeLanguages: languages, extensions: GFM }),
         syntaxHighlighting(highlightStyle),
