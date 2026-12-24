@@ -80,8 +80,10 @@ et commencez à écrire.
   de retrait des listes se distinguent par la forme et la couleur des puces.
 - Appuyez sur **Tab** en début de ligne pour commencer une liste en retrait
   (trois espaces). **Entrée** ajoute l'élément suivant au même niveau.
-- **Épingler** (barre d'outils de la note) garde une note en tête de liste,
-  sans modifier sa date de mise à jour. L'état épinglé est chiffré avec la note.
+- Dans la barre latérale, cliquez sur la punaise à côté du titre pour épingler
+  ou désépingler une note. Elle n'apparaît, discrète, qu'au survol de la note
+  et reste visible (en couleur) pour les notes épinglées. L'épinglage garde la note en tête sans modifier sa
+  date de mise à jour et reste chiffré avec la note.
 - L'application rouvre l'onglet et la note ouverts lors de la dernière visite
   (mémorisés dans le navigateur).
 - À l'ouverture d'une note, le curseur se place sur la ligne qui suit le titre,

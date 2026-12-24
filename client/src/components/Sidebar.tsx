@@ -1,5 +1,5 @@
-import { useMemo, useRef } from "react";
-import { useNotesStore } from "../store/notesStore";
+import { useMemo, useRef, useState } from "react";
+import { useNotesStore, type Note } from "../store/notesStore";
 import { useAuthStore } from "../store/authStore";
 import { useUIStore } from "../store/uiStore";
 import { extractTitle } from "../lib/crypto";
@@ -21,24 +21,61 @@ function relativeTime(iso: string): string {
   return `il y a ${days} j`;
 }
 
-export function PinIcon({ className, title }: { className?: string; title?: string }) {
+function NoteItem({ note, selected, onSelect }: {
+  note: Note;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const dek = useAuthStore((s) => s.dek);
+  const setPinned = useNotesStore((s) => s.setPinned);
+  const [pinState, setPinState] = useState<"idle" | "saving" | "error">("idle");
+  const pinLabel = note.pinned ? "Désépingler" : "Épingler";
+
+  async function handlePin() {
+    if (!dek || pinState === "saving") return;
+    setPinState("saving");
+    try {
+      await setPinned(dek, note.id, !note.pinned);
+      setPinState("idle");
+    } catch (err) {
+      console.error("Échec de la modification de l'épinglage :", err);
+      setPinState("error");
+    }
+  }
+
   return (
-    <svg
-      className={className}
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      role={title ? "img" : undefined}
-      aria-label={title}
-      aria-hidden={title ? undefined : true}
-    >
-      <path d="M12 17v5 M9 3h6 M10 3v7l-4 4v3h12v-3l-4-4V3" />
-    </svg>
+    <div className={`note-row${selected ? " active" : ""}`}>
+      <button type="button" className="note-item" onClick={onSelect}>
+        <span className="note-item-title">{note.title}</span>
+        <span className="note-item-meta">{relativeTime(note.updatedAt)}</span>
+      </button>
+      <button
+        type="button"
+        className="note-item-pin"
+        onClick={handlePin}
+        aria-disabled={!dek || pinState === "saving"}
+        aria-pressed={!!note.pinned}
+        aria-label={`Épingler « ${note.title} »`}
+        title={pinLabel}
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 17v5 M9 3h6 M10 3v7l-4 4v3h12v-3l-4-4V3" />
+        </svg>
+      </button>
+      {pinState === "error" && (
+        <span className="note-item-pin-error" role="alert">Épinglage impossible.</span>
+      )}
+    </div>
   );
 }
 
@@ -205,17 +242,12 @@ export function Sidebar() {
           {category === activeCategory && (notes.length === 0 ? (
             <p className="empty-hint">{search.trim() ? "Aucune note trouvée." : "Aucune note."}</p>
           ) : notes.map((n) => (
-            <button
+            <NoteItem
               key={n.id}
-              className={`note-item ${n.id === selectedId ? "active" : ""}`}
-              onClick={() => handleSelect(n.id)}
-            >
-              <span className="note-item-title">
-                {n.pinned && <PinIcon className="note-item-pin" title="Épinglée" />}
-                {n.title}
-              </span>
-              <span className="note-item-meta">{relativeTime(n.updatedAt)}</span>
-            </button>
+              note={n}
+              selected={n.id === selectedId}
+              onSelect={() => handleSelect(n.id)}
+            />
           )))}
         </div>
       ))}

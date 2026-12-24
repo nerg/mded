@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Editor } from "./Editor";
 import { Preview } from "./Preview";
-import { PinIcon } from "./Sidebar";
 import { useDebouncedCallback } from "../hooks/useDebounce";
 import { useNotesStore, type Note } from "../store/notesStore";
 import { useAuthStore } from "../store/authStore";
@@ -33,7 +32,6 @@ export function Workspace({ note }: { note: Note }) {
   const dek = useAuthStore((s) => s.dek);
   const updateContent = useNotesStore((s) => s.updateContent);
   const moveNote = useNotesStore((s) => s.moveNote);
-  const setPinned = useNotesStore((s) => s.setPinned);
   const deleteNote = useNotesStore((s) => s.deleteNote);
   const select = useNotesStore((s) => s.select);
 
@@ -42,7 +40,6 @@ export function Workspace({ note }: { note: Note }) {
   const [viewMode, setViewMode] = useState<ViewMode>("live");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [moveState, setMoveState] = useState<"idle" | "moving" | "error">("idle");
-  const [pinState, setPinState] = useState<"idle" | "saving" | "error">("idle");
   const destination = note.category === "private" ? "work" : "private";
   const destinationLabel = destination === "work" ? "Travail" : "Privé";
   const editVersion = useRef(0);
@@ -117,18 +114,6 @@ export function Workspace({ note }: { note: Note }) {
     select(null);
   }
 
-  async function handlePin() {
-    if (!dek) return;
-    setPinState("saving");
-    try {
-      await setPinned(dek, note.id, !note.pinned);
-      setPinState("idle");
-    } catch (err) {
-      console.error("Échec de l'épinglage de la note :", err);
-      setPinState("error");
-    }
-  }
-
   async function handleMove() {
     if (!dek) return;
     setMoveState("moving");
@@ -182,17 +167,6 @@ export function Workspace({ note }: { note: Note }) {
           <button className="icon-btn" onClick={toggleZen} title="Mode minimal (Ctrl/Cmd+Shift+M)">
             Minimal
           </button>
-          <button
-            className={`icon-btn${note.pinned ? " active" : ""}`}
-            onClick={handlePin}
-            disabled={pinState === "saving"}
-            aria-pressed={!!note.pinned}
-            title={note.pinned ? "Retirer du haut de la liste" : "Garder en haut de la liste"}
-          >
-            <PinIcon />
-            {note.pinned ? "Désépingler" : "Épingler"}
-          </button>
-          {pinState === "error" && <span className="save-indicator" role="alert">Épinglage impossible.</span>}
           <button className="icon-btn" onClick={() => downloadMarkdown(note.title, content)} title="Exporter en .md">
             Exporter
           </button>
