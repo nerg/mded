@@ -47,9 +47,11 @@ notesRouter.put("/:id", requireCsrf, asyncHandler(async (req, res) => {
     res.status(400).json({ error: "Invalid note payload." });
     return;
   }
-  const { ciphertext, iv } = parsed.data;
+  const { ciphertext, iv, touch = true } = parsed.data;
   const [result] = await pool.query(
-    "UPDATE notes SET ciphertext = ?, iv = ? WHERE id = ? AND user_id = ?",
+    touch
+      ? "UPDATE notes SET ciphertext = ?, iv = ? WHERE id = ? AND user_id = ?"
+      : "UPDATE notes SET ciphertext = ?, iv = ?, updated_at = updated_at WHERE id = ? AND user_id = ?",
     [ciphertext, iv, req.params.id, req.user!.id]
   );
   if ((result as any).affectedRows === 0) {

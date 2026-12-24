@@ -78,6 +78,12 @@ et commencez à écrire.
   et en aperçu.
 - En mode Direct, les titres sont plus espacés et les deux premiers niveaux
   de retrait des listes se distinguent par la forme et la couleur des puces.
+- Appuyez sur **Tab** en début de ligne pour commencer une liste en retrait
+  (trois espaces). **Entrée** ajoute l'élément suivant au même niveau.
+- **Épingler** (barre d'outils de la note) garde une note en tête de liste,
+  sans modifier sa date de mise à jour. L'état épinglé est chiffré avec la note.
+- L'application rouvre l'onglet et la note ouverts lors de la dernière visite
+  (mémorisés dans le navigateur).
 - À l'ouverture d'une note, le curseur se place sur la ligne qui suit le titre,
   ou à la fin du titre si la note se termine là.
 - Les modes Direct et Source utilisent la correction orthographique native du

@@ -132,7 +132,7 @@ export const api = {
       { method: "POST", body: JSON.stringify(body) }
     ),
 
-  updateNote: (id: string, body: { ciphertext: string; iv: string }) =>
+  updateNote: (id: string, body: { ciphertext: string; iv: string; touch?: boolean }) =>
     request<{ id: string; ciphertext: string; iv: string; created_at: string; updated_at: string }>(
       `/api/notes/${id}`,
       { method: "PUT", body: JSON.stringify(body) }

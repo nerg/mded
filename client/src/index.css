@@ -246,6 +246,12 @@ button {
   text-overflow: ellipsis;
 }
 
+.note-item-pin {
+  color: var(--accent);
+  margin-right: 0.35em;
+  vertical-align: -0.1em;
+}
+
 .note-item-meta {
   font-size: 0.75rem;
   color: var(--text-muted);
@@ -371,6 +377,16 @@ button {
 
 .icon-btn.danger {
   color: var(--danger);
+}
+
+.icon-btn svg {
+  vertical-align: -0.15em;
+  margin-right: 0.3em;
+}
+
+.icon-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .workspace-body {

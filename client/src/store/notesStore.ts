@@ -28,9 +28,24 @@ interface NotesState {
   createNote: (dek: CryptoKey, category: NoteCategory) => Promise<string>;
   updateContent: (dek: CryptoKey, id: string, content: string) => Promise<void>;
   moveNote: (dek: CryptoKey, id: string, category: NoteCategory) => Promise<void>;
+  setPinned: (dek: CryptoKey, id: string, pinned: boolean) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
   importNote: (dek: CryptoKey, title: string, content: string, category: NoteCategory) => Promise<void>;
   reset: () => void;
+}
+
+const LAST_LOCATION_KEY = "mded-last-note";
+
+function readLastLocation(): { activeCategory: NoteCategory; selectedId: string | null } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAST_LOCATION_KEY) ?? "null");
+    return {
+      activeCategory: saved?.category === "work" || saved?.category === "private" ? saved.category : DEFAULT_NOTE_CATEGORY,
+      selectedId: typeof saved?.noteId === "string" ? saved.noteId : null,
+    };
+  } catch {
+    return { activeCategory: DEFAULT_NOTE_CATEGORY, selectedId: null };
+  }
 }
 
 let loadEpoch = 0;
@@ -40,8 +55,7 @@ let queuedDek: CryptoKey | null = null;
 
 export const useNotesStore = create<NotesState>((set, get) => ({
   notes: [],
-  selectedId: null,
-  activeCategory: DEFAULT_NOTE_CATEGORY,
+  ...readLastLocation(),
   search: "",
   loading: false,
 
@@ -99,6 +113,10 @@ export const useNotesStore = create<NotesState>((set, get) => ({
     return saveNote(dek, id, { category });
   },
 
+  setPinned(dek, id, pinned) {
+    return saveNote(dek, id, { pinned }, false);
+  },
+
   async deleteNote(id) {
     await api.deleteNote(id);
     const remaining = get().notes.filter((n) => n.id !== id);
@@ -119,13 +137,26 @@ export const useNotesStore = create<NotesState>((set, get) => ({
     queuedDek = null;
     set({
       notes: [],
-      selectedId: null,
-      activeCategory: DEFAULT_NOTE_CATEGORY,
+      ...readLastLocation(),
       search: "",
       loading: false,
     });
   },
 }));
+
+// Remember the open tab/note so the next launch reopens it. The restored
+// selection is dropped by the first load if the note no longer exists.
+useNotesStore.subscribe((state, prev) => {
+  if (state.activeCategory === prev.activeCategory && state.selectedId === prev.selectedId) return;
+  try {
+    localStorage.setItem(
+      LAST_LOCATION_KEY,
+      JSON.stringify({ category: state.activeCategory, noteId: state.selectedId })
+    );
+  } catch {
+    // Storage may be unavailable (private mode, quota); not critical.
+  }
+});
 
 async function fetchAndMerge(dek: CryptoKey, epoch: number): Promise<void> {
   const before = new Map(useNotesStore.getState().notes.map((note) => [note.id, note]));
@@ -185,13 +216,18 @@ async function addNote(dek: CryptoKey, payload: NotePayload): Promise<string> {
 
 const pendingWrites = new Map<string, Promise<void>>();
 
-async function saveNote(dek: CryptoKey, id: string, changes: Partial<NotePayload>): Promise<void> {
+async function saveNote(
+  dek: CryptoKey,
+  id: string,
+  changes: Partial<NotePayload>,
+  touch = true
+): Promise<void> {
   async function persist() {
     const note = useNotesStore.getState().notes.find((n) => n.id === id);
     if (!note) throw new Error("Note introuvable.");
-    const { title, content, category } = note;
-    const payload = { title, content, category, ...changes };
-    const updated = await api.updateNote(id, await encryptNote(dek, payload));
+    const { title, content, category, pinned } = note;
+    const payload = { title, content, category, pinned, ...changes };
+    const updated = await api.updateNote(id, { ...(await encryptNote(dek, payload)), touch });
     useNotesStore.setState((state) => ({
       notes: state.notes
         .map((n) => (n.id === id ? { ...n, ...payload, updatedAt: updated.updated_at } : n))

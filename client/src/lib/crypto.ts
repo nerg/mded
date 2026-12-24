@@ -113,6 +113,7 @@ export interface NotePayload {
   title: string;
   content: string;
   category: NoteCategory;
+  pinned?: boolean;
 }
 
 export async function encryptNote(
@@ -135,13 +136,14 @@ export async function decryptNote(
     dek,
     base64ToBuf(ciphertext)
   );
-  const { title, content, category = DEFAULT_NOTE_CATEGORY }: Omit<NotePayload, "category"> & {
+  const { title, content, category = DEFAULT_NOTE_CATEGORY, pinned }: Omit<NotePayload, "category" | "pinned"> & {
     category?: unknown;
+    pinned?: unknown;
   } = JSON.parse(new TextDecoder().decode(plaintext));
   if (category !== "private" && category !== "work") {
     throw new Error("Catégorie de note inconnue.");
   }
-  return { title, content, category };
+  return { title, content, category, pinned: pinned === true };
 }
 
 /** Finds the source of the title: the first level-1 heading, or first non-blank line. */

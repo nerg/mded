@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
-import { Compartment, EditorState, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, Transaction, type Line } from "@codemirror/state";
 import { EditorView, keymap, drawSelection } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { HighlightStyle, syntaxHighlighting, indentUnit } from "@codemirror/language";
+import { HighlightStyle, syntaxHighlighting, indentUnit, syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 import { tags } from "@lezer/highlight";
 import { searchKeymap } from "@codemirror/search";
 import { GFM } from "@lezer/markdown";
@@ -23,6 +24,38 @@ function insertDate(view: EditorView): boolean {
   view.dispatch(view.state.replaceSelection(`**${day}.${month}.${date.getFullYear()}**`), {
     scrollIntoView: true,
     userEvent: "input",
+  });
+  return true;
+}
+
+function isInList(state: EditorState, line: Line): boolean {
+  const indent = /^\s*/.exec(line.text)![0].length;
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(line.from + indent, 1); node; node = node.parent) {
+    if (node.name === "ListItem") return true;
+  }
+  return false;
+}
+
+// Four spaces after a paragraph would become lazy continuation text (or an
+// indented code block), so starting an offset top-level list uses three spaces,
+// the maximum CommonMark allows before a list marker.
+function indentListStart(view: EditorView): boolean {
+  const { state } = view;
+  if (state.readOnly || state.selection.ranges.length !== 1) return false;
+  const range = state.selection.main;
+  const line = state.doc.lineAt(range.from);
+  if (state.doc.lineAt(range.to).number !== line.number || /^\s/.test(line.text)) return false;
+  for (let n = line.number - 1; n >= 1; n--) {
+    const prev = state.doc.line(n);
+    if (!prev.text.trim()) continue;
+    if (isInList(state, prev)) return false;
+    break;
+  }
+  view.dispatch({
+    changes: { from: line.from, insert: "   " },
+    selection: { anchor: range.anchor + 3, head: range.head + 3 },
+    scrollIntoView: true,
+    userEvent: "input.indent",
   });
   return true;
 }
@@ -110,6 +143,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
         syntaxHighlighting(highlightStyle),
         keymap.of([
           { key: "Ctrl-Shift-d", run: insertDate, preventDefault: true },
+          { key: "Tab", run: indentListStart },
           indentWithTab,
           ...defaultKeymap,
           ...historyKeymap,

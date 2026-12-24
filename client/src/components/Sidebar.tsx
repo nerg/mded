@@ -21,6 +21,27 @@ function relativeTime(iso: string): string {
   return `il y a ${days} j`;
 }
 
+export function PinIcon({ className, title }: { className?: string; title?: string }) {
+  return (
+    <svg
+      className={className}
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      role={title ? "img" : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+    >
+      <path d="M12 17v5 M9 3h6 M10 3v7l-4 4v3h12v-3l-4-4V3" />
+    </svg>
+  );
+}
+
 export function Sidebar() {
   const allNotes = useNotesStore((s) => s.notes);
   const activeCategory = useNotesStore((s) => s.activeCategory);
@@ -34,10 +55,13 @@ export function Sidebar() {
   // non-empty. Derive the filtered list locally instead, memoized.
   const notes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allNotes.filter(
-      (n) => n.category === activeCategory
-        && (!q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q))
-    );
+    return allNotes
+      .filter(
+        (n) => n.category === activeCategory
+          && (!q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q))
+      )
+      // Stable sort: pinned notes first, each group keeps the recency order.
+      .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
   }, [allNotes, activeCategory, search]);
   const selectedId = useNotesStore((s) => s.selectedId);
   const select = useNotesStore((s) => s.select);
@@ -186,7 +210,10 @@ export function Sidebar() {
               className={`note-item ${n.id === selectedId ? "active" : ""}`}
               onClick={() => handleSelect(n.id)}
             >
-              <span className="note-item-title">{n.title}</span>
+              <span className="note-item-title">
+                {n.pinned && <PinIcon className="note-item-pin" title="Épinglée" />}
+                {n.title}
+              </span>
               <span className="note-item-meta">{relativeTime(n.updatedAt)}</span>
             </button>
           )))}

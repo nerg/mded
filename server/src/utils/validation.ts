@@ -20,4 +20,6 @@ export const noteUpsertSchema = z.object({
   id: z.string().uuid().optional(),
   ciphertext: z.string().min(1),
   iv: z.string().regex(/^[0-9a-f]{24,32}$/i),
+  // false keeps updated_at unchanged (e.g. pinning a note isn't an edit).
+  touch: z.boolean().optional(),
 });
