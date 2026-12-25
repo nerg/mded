@@ -11,6 +11,7 @@ import { searchKeymap } from "@codemirror/search";
 import { GFM } from "@lezer/markdown";
 import { findTitleLine } from "../lib/crypto";
 import { liveMarkdownExtension } from "./editor/liveMarkdown";
+import { autoIndentListStart, listStartIndent } from "./editor/listIndent";
 
 const livePreviewCompartment = new Compartment();
 
@@ -36,9 +37,6 @@ function isInList(state: EditorState, line: Line): boolean {
   return false;
 }
 
-// Four spaces after a paragraph would become lazy continuation text (or an
-// indented code block), so starting an offset top-level list uses three spaces,
-// the maximum CommonMark allows before a list marker.
 function indentListStart(view: EditorView): boolean {
   const { state } = view;
   if (state.readOnly || state.selection.ranges.length !== 1) return false;
@@ -52,8 +50,8 @@ function indentListStart(view: EditorView): boolean {
     break;
   }
   view.dispatch({
-    changes: { from: line.from, insert: "   " },
-    selection: { anchor: range.anchor + 3, head: range.head + 3 },
+    changes: { from: line.from, insert: listStartIndent },
+    selection: { anchor: range.anchor + listStartIndent.length, head: range.head + listStartIndent.length },
     scrollIntoView: true,
     userEvent: "input.indent",
   });
@@ -140,6 +138,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
           : EditorView.contentAttributes.of({ spellcheck: "true" }),
         indentUnit.of("    "),
         markdown({ codeLanguages: languages, extensions: GFM }),
+        autoIndentListStart,
         syntaxHighlighting(highlightStyle),
         keymap.of([
           { key: "Ctrl-Shift-d", run: insertDate, preventDefault: true },

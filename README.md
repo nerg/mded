@@ -78,8 +78,10 @@ et commencez à écrire.
   et en aperçu.
 - En mode Direct, les titres sont plus espacés et les deux premiers niveaux
   de retrait des listes se distinguent par la forme et la couleur des puces.
-- Appuyez sur **Tab** en début de ligne pour commencer une liste en retrait
-  (trois espaces). **Entrée** ajoute l'élément suivant au même niveau.
+- Juste sous un paragraphe, commencez une liste avec `- ` puis du texte :
+  le premier élément se décale automatiquement de trois espaces. **Entrée**
+  ajoute l'élément suivant au même niveau. Vous pouvez aussi utiliser **Tab**
+  pour créer le retrait avant de saisir la puce.
 - Dans la barre latérale, cliquez sur la punaise à côté du titre pour épingler
   ou désépingler une note. Elle n'apparaît, discrète, qu'au survol de la note
   et reste visible (en couleur) pour les notes épinglées. L'épinglage garde la note en tête sans modifier sa
