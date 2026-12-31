@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Test de régression de la recherche</title>
+<p id="result">Test en cours…</p>
+<div id="app"></div>
+<script type="module">
+  import { createElement, Fragment } from "react";
+  import { flushSync } from "react-dom";
+  import { createRoot } from "react-dom/client";
+  import { Preview } from "../src/components/Preview.tsx";
+  import { Sidebar } from "../src/components/Sidebar.tsx";
+  import { noteSearchPattern } from "../src/lib/noteSearch.ts";
+  import { useNotesStore } from "../src/store/notesStore.ts";
+
+  const notes = [
+    { id: "entity", title: "Dessin animé", content: "Tom &amp; Jerry" },
+    { id: "emphasis", title: "Mise en forme", content: "un **mot**" },
+  ].map((note) => ({
+    ...note,
+    category: "private",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }));
+  useNotesStore.setState({ notes, selectedId: null, activeCategory: "private", search: "" });
+
+  function Fixture() {
+    const search = useNotesStore((state) => state.search);
+    const selected = useNotesStore((state) => state.selectedId);
+    const note = notes.find((item) => item.id === selected);
+    return createElement(Fragment, null,
+      createElement(Sidebar),
+      note && createElement(Preview, {
+        key: note.id,
+        content: note.content,
+        searchPattern: noteSearchPattern(search),
+      }),
+    );
+  }
+
+  async function waitFor(check, message) {
+    const deadline = performance.now() + 2000;
+    while (!check()) {
+      if (performance.now() > deadline) throw new Error(message);
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+  }
+
+  const result = document.querySelector("#result");
+  const root = createRoot(document.querySelector("#app"));
+  const highlights = () => [...document.querySelectorAll(".preview-content mark")]
+    .map((mark) => mark.textContent).join("");
+  try {
+    flushSync(() => root.render(createElement(Fixture)));
+    for (const [query, note] of [["Tom & Jerry", notes[0]], ["un mot", notes[1]]]) {
+      flushSync(() => useNotesStore.getState().setSearch(query));
+      const buttons = document.querySelectorAll(".note-item");
+      if (buttons.length !== 1 || buttons[0].querySelector(".note-item-title").textContent !== note.title) {
+        throw new Error(`Le filtre ne trouve pas la bonne note pour « ${query} ».`);
+      }
+      flushSync(() => buttons[0].click());
+      await waitFor(() => highlights() === query, `L’aperçu ne surligne pas « ${query} ».`);
+      flushSync(() => useNotesStore.getState().setSearch(""));
+      if (highlights() || document.querySelector(".preview-content").textContent.trim() !== query) {
+        throw new Error(`Effacer la recherche doit retirer le surlignage sans modifier « ${query} ».`);
+      }
+    }
+    result.textContent = "PASS";
+  } catch (error) {
+    result.textContent = `FAIL: ${error.message}`;
+    throw error;
+  } finally {
+    root.unmount();
+  }
+</script>
+</html>
