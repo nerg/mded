@@ -73,8 +73,8 @@ function NoteItem({ note, selected, onSelect }: {
         title={pinLabel}
       >
         <svg
-          width="14"
-          height="14"
+          width="18"
+          height="18"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -83,10 +83,7 @@ function NoteItem({ note, selected, onSelect }: {
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <path
-            d="M8 3h8a1 1 0 0 1 0 2c-1 0-1.5.8-1.5 2v3c0 1.5 3.5 2 3.5 5v1H6v-1c0-3 3.5-3.5 3.5-5V7c0-1.2-.5-2-1.5-2a1 1 0 0 1 0-2Z M12 16v5"
-            transform="rotate(45 12 12)"
-          />
+          <path d="M8 3h8a1 1 0 0 1 0 2c-1 0-1.5.8-1.5 2v3c0 1.5 3.5 2 3.5 5v1H6v-1c0-3 3.5-3.5 3.5-5V7c0-1.2-.5-2-1.5-2a1 1 0 0 1 0-2Z M12 16v5" />
         </svg>
       </button>
       {pinState === "error" && (

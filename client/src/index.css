@@ -922,6 +922,11 @@ button {
     padding-inline: 0.75rem;
   }
 
+  .note-item-pin svg {
+    width: 20px;
+    height: 20px;
+  }
+
   .workspace-toolbar,
   .app-shell.sidebar-collapsed:not(.zen-mode) .workspace-toolbar {
     flex-wrap: wrap;
@@ -958,10 +963,7 @@ button {
   }
 
   .pane .cm-editor {
-    /* Use the normal content font size (already > 16px) instead of a
-     * smaller fixed value, while still staying above the 16px threshold
-     * that stops iOS Safari from zooming in on focus. */
-    font-size: var(--content-font-size);
+    font-size: calc(var(--content-font-size) * 1.08);
   }
 
   .pane .cm-editor .cm-content {
