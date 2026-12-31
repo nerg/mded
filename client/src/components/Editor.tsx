@@ -12,8 +12,10 @@ import { GFM } from "@lezer/markdown";
 import { findTitleLine } from "../lib/crypto";
 import { liveMarkdownExtension } from "./editor/liveMarkdown";
 import { autoIndentListStart, listStartIndent } from "./editor/listIndent";
+import { searchHighlights } from "./editor/searchHighlights";
 
 const livePreviewCompartment = new Compartment();
+const searchCompartment = new Compartment();
 
 export type EditorMode = "live" | "source";
 
@@ -110,9 +112,10 @@ interface EditorProps {
   value: string;
   onChange: (value: string) => void;
   mode: EditorMode;
+  searchPattern: string;
 }
 
-export function Editor({ value, onChange, mode }: EditorProps) {
+export function Editor({ value, onChange, mode, searchPattern }: EditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -126,6 +129,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
     const doc = value.replace(/\r\n?/g, "\n");
     const title = findTitleLine(doc);
     const anchor = title ? title.end + (doc[title.end] === "\n" ? 1 : 0) : 0;
+    const isTouch = window.matchMedia("(pointer: coarse)").matches;
     const state = EditorState.create({
       doc,
       selection: { anchor },
@@ -133,9 +137,10 @@ export function Editor({ value, onChange, mode }: EditorProps) {
         history(),
         drawSelection(),
         EditorView.lineWrapping,
-        window.matchMedia("(pointer: coarse)").matches
-          ? EditorView.contentAttributes.of({ autocorrect: "on", spellcheck: "true" })
-          : EditorView.contentAttributes.of({ spellcheck: "true" }),
+        EditorView.contentAttributes.of({
+          spellcheck: "true",
+          ...(isTouch ? { autocorrect: "on", autocapitalize: "sentences" } : {}),
+        }),
         indentUnit.of("    "),
         markdown({ codeLanguages: languages, extensions: GFM }),
         autoIndentListStart,
@@ -149,6 +154,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
           ...searchKeymap,
         ]),
         theme,
+        searchCompartment.of([]),
         livePreviewCompartment.of(mode === "live" ? liveMarkdownExtension() : []),
         EditorView.updateListener.of((update) => {
           if (update.transactions.some((tr) => tr.docChanged && !tr.annotation(Transaction.remote))) {
@@ -162,7 +168,7 @@ export function Editor({ value, onChange, mode }: EditorProps) {
     // Don't auto-focus on touch devices: focusing immediately pops up the
     // on-screen keyboard as soon as a note is opened, before the user has
     // asked to edit anything. Let them tap in to bring up the keyboard.
-    if (!window.matchMedia("(pointer: coarse)").matches) {
+    if (!isTouch) {
       view.focus();
     }
     view.dispatch({ scrollIntoView: true });
@@ -194,6 +200,12 @@ export function Editor({ value, onChange, mode }: EditorProps) {
       effects: livePreviewCompartment.reconfigure(mode === "live" ? liveMarkdownExtension() : []),
     });
   }, [mode]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: searchCompartment.reconfigure(searchHighlights(searchPattern, mode === "source")),
+    });
+  }, [mode, searchPattern]);
 
   return <div className="cm-wrapper" ref={containerRef} />;
 }

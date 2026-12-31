@@ -3,12 +3,26 @@ import { useNotesStore, type Note } from "../store/notesStore";
 import { useAuthStore } from "../store/authStore";
 import { useUIStore } from "../store/uiStore";
 import { extractTitle } from "../lib/crypto";
+import { noteSearchPattern } from "../lib/noteSearch";
+import { markdownSearchText } from "../lib/markdown";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
 const noteTabs = [
   { category: "private", label: "Privé" },
   { category: "work", label: "Travail" },
 ] as const;
+
+const searchableText = new WeakMap<Note, string>();
+
+function matchesSearch(note: Note, query: RegExp): boolean {
+  if (query.test(note.title) || query.test(note.content)) return true;
+  let text = searchableText.get(note);
+  if (text === undefined) {
+    text = markdownSearchText(note.content);
+    searchableText.set(note, text);
+  }
+  return query.test(text);
+}
 
 function relativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -69,7 +83,10 @@ function NoteItem({ note, selected, onSelect }: {
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <path d="M12 17v5 M9 3h6 M10 3v7l-4 4v3h12v-3l-4-4V3" />
+          <path
+            d="M8 3h8a1 1 0 0 1 0 2c-1 0-1.5.8-1.5 2v3c0 1.5 3.5 2 3.5 5v1H6v-1c0-3 3.5-3.5 3.5-5V7c0-1.2-.5-2-1.5-2a1 1 0 0 1 0-2Z M12 16v5"
+            transform="rotate(45 12 12)"
+          />
         </svg>
       </button>
       {pinState === "error" && (
@@ -91,11 +108,12 @@ export function Sidebar() {
   // whole app ("getSnapshot should be cached") as soon as the search box is
   // non-empty. Derive the filtered list locally instead, memoized.
   const notes = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const pattern = noteSearchPattern(search);
+    const query = pattern ? new RegExp(pattern, "iu") : null;
     return allNotes
       .filter(
         (n) => n.category === activeCategory
-          && (!q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q))
+          && (!query || matchesSearch(n, query))
       )
       // Stable sort: pinned notes first, each group keeps the recency order.
       .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));

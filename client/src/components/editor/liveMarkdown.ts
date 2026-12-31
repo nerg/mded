@@ -21,6 +21,9 @@ import {
 import { getIndentUnit, syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import hljs, { type HLJSApi, type Language, type Mode } from "highlight.js";
+import { highlightNoteText } from "../../lib/noteSearch";
+import { inlineLinkLabel, markdownSearchRanges } from "../../lib/markdownSearch";
+import { searchMatch, searchPattern } from "./searchHighlights";
 
 // highlight.js ships Java/PHP/"dos" (batch) grammars out of the box, but has
 // no Angular-template or CLIPS language - register small best-effort custom
@@ -255,13 +258,15 @@ class HrWidget extends WidgetType {
 class TableWidget extends WidgetType {
   raw: string;
   pos: number;
-  constructor(raw: string, pos: number) {
+  pattern: string;
+  constructor(raw: string, pos: number, pattern: string) {
     super();
     this.raw = raw;
     this.pos = pos;
+    this.pattern = pattern;
   }
   eq(other: TableWidget) {
-    return other.raw === this.raw && other.pos === this.pos;
+    return other.raw === this.raw && other.pos === this.pos && other.pattern === this.pattern;
   }
   toDOM(view: EditorView) {
     const lines = this.raw.replace(/\n+$/, "").split("\n");
@@ -358,6 +363,7 @@ class TableWidget extends WidgetType {
     table.appendChild(tbody);
 
     wrap.appendChild(table);
+    highlightNoteText(wrap, this.pattern);
     return wrap;
   }
   ignoreEvent() {
@@ -372,13 +378,15 @@ class TableWidget extends WidgetType {
 class CodeBlockWidget extends WidgetType {
   raw: string;
   pos: number;
-  constructor(raw: string, pos: number) {
+  pattern: string;
+  constructor(raw: string, pos: number, pattern: string) {
     super();
     this.raw = raw;
     this.pos = pos;
+    this.pattern = pattern;
   }
   eq(other: CodeBlockWidget) {
-    return other.raw === this.raw && other.pos === this.pos;
+    return other.raw === this.raw && other.pos === this.pos && other.pattern === this.pattern;
   }
   toDOM(view: EditorView) {
     const lines = this.raw.replace(/\n$/, "").split("\n");
@@ -431,6 +439,7 @@ class CodeBlockWidget extends WidgetType {
 
     pre.appendChild(code);
     wrap.appendChild(pre);
+    highlightNoteText(wrap, this.pattern);
 
     wrap.onmousedown = (event) => {
       event.preventDefault();
@@ -506,6 +515,8 @@ function buildDecorations(view: EditorView): DecorationSet {
   const state = view.state;
   const tree = syntaxTree(state);
   const indentWidth = getIndentUnit(state);
+  const pattern = state.facet(searchPattern);
+  const search = pattern ? new RegExp(pattern, "giu") : null;
 
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
@@ -567,11 +578,10 @@ function buildDecorations(view: EditorView): DecorationSet {
 
           case "Link": {
             const raw = state.doc.sliceString(nf, nt);
-            const match = raw.match(/^\[([^\]]*)]\(([^)]*)\)$/);
-            if (match && !isRangeFocused(state, nf, nt)) {
-              const textLen = match[1].length;
+            const label = inlineLinkLabel(raw);
+            if (label !== undefined && !isRangeFocused(state, nf, nt)) {
               decorations.push(hideableRange(nf, nf + 1));
-              decorations.push(hideableRange(nf + 1 + textLen, nt));
+              decorations.push(hideableRange(nf + 1 + label.length, nt));
             }
             break;
           }
@@ -649,6 +659,11 @@ function buildDecorations(view: EditorView): DecorationSet {
     // of this visible range, skipping anything inside code (handled above
     // via syntax-tree nodes) and whichever occurrence the cursor is in.
     const text = state.doc.sliceString(from, to);
+    if (search) {
+      for (const range of markdownSearchRanges(text, tree, from, search)) {
+        decorations.push(searchMatch.range(range.from, range.to));
+      }
+    }
     const arrowRe = /->/g;
     let match: RegExpExecArray | null;
     while ((match = arrowRe.exec(text))) {
@@ -719,6 +734,7 @@ function realTableEnd(table: SyntaxNode): number {
  * provided that way. */
 function buildTableDecorations(state: EditorState): DecorationSet {
   const decorations: Range<Decoration>[] = [];
+  const pattern = state.facet(searchPattern);
 
   syntaxTree(state).iterate({
     enter(ref) {
@@ -730,7 +746,7 @@ function buildTableDecorations(state: EditorState): DecorationSet {
         const toLine = state.doc.lineAt(nt);
         decorations.push(
           Decoration.replace({
-            widget: new TableWidget(state.doc.sliceString(fromLine.from, toLine.to), fromLine.from),
+            widget: new TableWidget(state.doc.sliceString(fromLine.from, toLine.to), fromLine.from, pattern),
             block: true,
           }).range(fromLine.from, toLine.to)
         );
@@ -747,7 +763,9 @@ const tableField = StateField.define<DecorationSet>({
     return buildTableDecorations(state);
   },
   update(value, tr) {
-    if (!tr.docChanged && !tr.selection) return value;
+    if (!tr.docChanged && !tr.selection && tr.startState.facet(searchPattern) === tr.state.facet(searchPattern)) {
+      return value;
+    }
     return buildTableDecorations(tr.state);
   },
   provide: (field) => EditorView.decorations.from(field),
@@ -758,6 +776,7 @@ const tableField = StateField.define<DecorationSet>({
  * the ViewPlugin above) for the same reason as `buildTableDecorations`. */
 function buildCodeBlockDecorations(state: EditorState): DecorationSet {
   const decorations: Range<Decoration>[] = [];
+  const pattern = state.facet(searchPattern);
 
   syntaxTree(state).iterate({
     enter(ref) {
@@ -769,7 +788,7 @@ function buildCodeBlockDecorations(state: EditorState): DecorationSet {
         const toLine = state.doc.lineAt(nt);
         decorations.push(
           Decoration.replace({
-            widget: new CodeBlockWidget(state.doc.sliceString(fromLine.from, toLine.to), fromLine.from),
+            widget: new CodeBlockWidget(state.doc.sliceString(fromLine.from, toLine.to), fromLine.from, pattern),
             block: true,
           }).range(fromLine.from, toLine.to)
         );
@@ -786,7 +805,9 @@ const codeField = StateField.define<DecorationSet>({
     return buildCodeBlockDecorations(state);
   },
   update(value, tr) {
-    if (!tr.docChanged && !tr.selection) return value;
+    if (!tr.docChanged && !tr.selection && tr.startState.facet(searchPattern) === tr.state.facet(searchPattern)) {
+      return value;
+    }
     return buildCodeBlockDecorations(tr.state);
   },
   provide: (field) => EditorView.decorations.from(field),
@@ -862,7 +883,9 @@ const livePreviewPlugin = ViewPlugin.fromClass(
       this.decorations = buildDecorations(view);
     }
     update(update: ViewUpdate) {
-      if (update.docChanged || update.selectionSet || update.viewportChanged) {
+      if (update.docChanged || update.selectionSet || update.viewportChanged ||
+          syntaxTree(update.startState) !== syntaxTree(update.state) ||
+          update.startState.facet(searchPattern) !== update.state.facet(searchPattern)) {
         this.decorations = buildDecorations(update.view);
       }
     }

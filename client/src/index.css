@@ -216,11 +216,13 @@ button {
 }
 
 /* The select button spans the whole row and shares its tracks (subgrid), so
-   the pin - a sibling button, not nested - sits right after the title. */
+   the pin can align with the title without nesting the two buttons. */
 .note-row {
+  --note-padding-block: 0.55rem;
   display: grid;
-  grid-template-columns: minmax(0, max-content) auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
+  gap: 2px 0.2rem;
   border-radius: var(--radius);
 }
 
@@ -230,13 +232,12 @@ button {
   display: grid;
   grid-template-columns: subgrid;
   grid-template-rows: subgrid;
-  row-gap: 2px;
   min-width: 0;
   text-align: left;
   background: transparent;
   border: none;
   border-radius: var(--radius);
-  padding: 0.55rem 0.65rem;
+  padding: var(--note-padding-block) 0.65rem;
 }
 
 .note-row:hover {
@@ -263,11 +264,11 @@ button {
 .note-item-pin {
   grid-column: 2;
   grid-row: 1;
-  align-self: end;
+  align-self: center;
   display: grid;
   place-items: center;
   height: 1.4rem;
-  margin-left: 0.2rem;
+  margin-top: var(--note-padding-block);
   padding: 0 0.2rem;
   background: transparent;
   border: none;
@@ -430,6 +431,11 @@ button {
   display: grid;
   grid-template-columns: 1fr;
   overflow: hidden;
+}
+
+.note-search-match {
+  background-color: #ffe478;
+  color: #242015;
 }
 
 .pane {
@@ -908,8 +914,12 @@ button {
     font-size: 16px;
   }
 
+  .note-row {
+    --note-padding-block: 0.7rem;
+  }
+
   .note-item {
-    padding: 0.7rem 0.75rem;
+    padding-inline: 0.75rem;
   }
 
   .workspace-toolbar,

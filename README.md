@@ -82,7 +82,7 @@ et commencez à écrire.
   le premier élément se décale automatiquement de trois espaces. **Entrée**
   ajoute l'élément suivant au même niveau. Vous pouvez aussi utiliser **Tab**
   pour créer le retrait avant de saisir la puce.
-- Dans la barre latérale, cliquez sur la punaise à côté du titre pour épingler
+- Dans la barre latérale, cliquez sur la punaise à droite du titre, au bord du panneau, pour épingler
   ou désépingler une note. Elle n'apparaît, discrète, qu'au survol de la note
   et reste visible (en couleur) pour les notes épinglées. L'épinglage garde la note en tête sans modifier sa
   date de mise à jour et reste chiffré avec la note.
@@ -91,16 +91,18 @@ et commencez à écrire.
 - À l'ouverture d'une note, le curseur se place sur la ligne qui suit le titre,
   ou à la fin du titre si la note se termine là.
 - Les modes Direct et Source utilisent la correction orthographique native du
-  navigateur (`spellcheck`) ; sur smartphone, l'autocorrection du clavier est
-  également activée. mded n'ajoute aucun service de correction propre ; le
-  traitement du texte dépend des réglages du navigateur et, sur mobile, du
-  clavier.
+  navigateur (`spellcheck`) ; sur smartphone, ils demandent aussi au clavier
+  l'autocorrection et la majuscule automatique en début de phrase. mded n'ajoute
+  aucun service de correction propre ; le comportement dépend du navigateur
+  et des réglages du clavier.
 - Rendu markdown standard + GFM (tableaux, listes de tâches, barré) via
   `remark`/`rehype`, sanitization stricte du HTML généré (anti-XSS).
 - 5 thèmes : Clair, Sombre, Dracula, Nord, Solarized — changement à chaud,
   mémorisé localement.
 - Liste des notes dans la colonne de gauche, titre auto-déduit du premier
   titre `# ...` du document, recherche plein texte côté client.
+  Le terme recherché est surligné dans la note ouverte, en mode Direct,
+  Source ou Aperçu.
 - Onglets Privé et Travail : les notes existantes non classées apparaissent
   dans Privé. La création, l'import et la recherche s'appliquent à l'onglet
   actif. Le bouton « Vers Travail » ou « Vers Privé » déplace la note ouverte.

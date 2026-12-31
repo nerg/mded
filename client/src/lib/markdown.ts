@@ -5,6 +5,7 @@ import remarkRehype from "remark-rehype";
 import rehypeHighlight from "rehype-highlight";
 import rehypeSanitize, { defaultSchema, type Options } from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
+import { noteTextBlocks } from "./noteSearch";
 
 /** Minimal shape shared by every mdast node, just enough to walk the tree
  * without pulling in the `mdast`/`unist-util-visit` type packages as new
@@ -45,14 +46,29 @@ const schema: Options = {
   },
 };
 
-const processor = unified()
+const markdownToHtml = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkArrowLigature)
   .use(remarkRehype)
+  .freeze();
+
+const processor = markdownToHtml()
   .use(rehypeHighlight, { detect: true, ignoreMissing: true })
   .use(rehypeSanitize, schema)
   .use(rehypeStringify);
+
+const searchProcessor = markdownToHtml()
+  .use(rehypeSanitize, schema)
+  .use(rehypeStringify);
+
+export function markdownSearchText(markdown: string): string {
+  const template = document.createElement("template");
+  template.innerHTML = String(searchProcessor.processSync(markdown));
+  return [...noteTextBlocks(template.content)]
+    .map((nodes) => nodes.map((node) => node.data).join(""))
+    .join("\n");
+}
 
 export async function renderMarkdown(markdown: string): Promise<string> {
   const file = await processor.process(markdown);

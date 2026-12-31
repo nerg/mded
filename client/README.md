@@ -30,3 +30,9 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## Test de la recherche
+
+Avec `npm run dev`, ouvrez <http://localhost:5173/tests/note-search.html>.
+La page affiche `PASS` si le filtrage, le surlignage dans l'Aperçu et son
+effacement fonctionnent pour du texte enrichi et des entités HTML.

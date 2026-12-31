@@ -5,6 +5,7 @@ import { useDebouncedCallback } from "../hooks/useDebounce";
 import { useNotesStore, type Note } from "../store/notesStore";
 import { useAuthStore } from "../store/authStore";
 import { useUIStore, isMobileLayout } from "../store/uiStore";
+import { noteSearchPattern } from "../lib/noteSearch";
 
 type ViewMode = "live" | "source" | "preview";
 
@@ -34,6 +35,9 @@ export function Workspace({ note }: { note: Note }) {
   const moveNote = useNotesStore((s) => s.moveNote);
   const deleteNote = useNotesStore((s) => s.deleteNote);
   const select = useNotesStore((s) => s.select);
+  const search = useNotesStore((s) => s.search);
+  const searchPattern = noteSearchPattern(search);
+  const titleParts = searchPattern ? note.title.split(new RegExp(`(${searchPattern})`, "iu")) : [note.title];
 
   const [draft, setDraft] = useState<string | null>(null);
   const content = draft ?? note.content;
@@ -130,7 +134,9 @@ export function Workspace({ note }: { note: Note }) {
     <section className="workspace">
       <header className="workspace-toolbar">
         <div className="workspace-title" title={note.title}>
-          {note.title}
+          {titleParts.map((part, index) => index % 2
+            ? <mark key={index} className="note-search-match">{part}</mark>
+            : part)}
         </div>
         <div className="workspace-actions">
           {!isMobile && (
@@ -187,11 +193,11 @@ export function Workspace({ note }: { note: Note }) {
       <div className={`workspace-body mode-${viewMode}`}>
         {viewMode === "preview" ? (
           <div className="pane pane-preview">
-            <Preview content={content} />
+            <Preview content={content} searchPattern={searchPattern} />
           </div>
         ) : (
           <div className="pane pane-edit">
-            <Editor key={note.id} value={content} onChange={handleChange} mode={viewMode} />
+            <Editor key={note.id} value={content} onChange={handleChange} mode={viewMode} searchPattern={searchPattern} />
           </div>
         )}
       </div>
